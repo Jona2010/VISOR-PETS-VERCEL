@@ -1,3 +1,6 @@
+import { loadRequestSettings } from "./request-delivery.js";
+import { extractVersion, documentMetadata, matchesPet } from "./document-state.js";
+
 import { SolicitudesManager } from "./solicitudes.js";
 
 // ==========================================
@@ -56,12 +59,12 @@ const AREA_CONFIG = [
         icon: "concentradora.png"
     },
 
-    /*{
+    {
         id: "MANTENIMIENTO MINA",
         nombre: "Mantenimiento Mina",
         color: "#64748B",
         icon: "mantenimiento-mina.png"
-    },*/
+    },
 
     {
         id: "PROCESOS",
@@ -70,7 +73,7 @@ const AREA_CONFIG = [
         icon: "procesos.png"
     },
 
-    /*{
+    {
         id: "PLANTAS-PLAN OPIMIZADO",
         nombre: "Plantas Plan Optimizado",
         color: "#16A34A",
@@ -82,14 +85,8 @@ const AREA_CONFIG = [
         nombre: "Mantenimiento Eléctrico Mina",
         color: "#EAB308",
         icon: "electrico.png"
-    }*/
+    }
 
-    /*{
-        id: "MANTENIMIENTO ELECTRICO MINA",
-        nombre: "Mantenimiento Eléctrico Mina",
-        color: "#EAB308",
-        icon: "electrico.png"
-    }*/
 
 ];
 
@@ -346,6 +343,12 @@ export class Sidebar {
     }) {
 
         this.config = config;
+        const configured = new Map(AREA_CONFIG.map(area => [area.id, area]));
+        const ids = [...new Set(config.pets.flatMap(pet => Object.keys(pet.archivos)))];
+        this.areas = [configured.get("TODOS"),
+            ...AREA_CONFIG.filter(area => area.id !== "TODOS" && ids.includes(area.id)),
+            ...ids.filter(id => !configured.has(id)).map(id => ({ id, nombre: id, color: "#0f766e", icon: "todos.png" }))
+        ];
 
         this.onOpenPDF = onOpenPDF;
 
@@ -688,7 +691,8 @@ export class Sidebar {
                     return;
                 }
 
-                // Evitar cambios simultáneos.
+                // Evitar solicitudes contra una biblioteca que aún está cargando.
+                this.requestBtn.disabled = true;
                 this.bibliotecaBtns.forEach(boton => {
 
                     boton.disabled = true;
@@ -730,7 +734,7 @@ export class Sidebar {
                     );
 
                 } finally {
-
+                    this.requestBtn.disabled = false;
                     this.bibliotecaBtns.forEach(boton => {
 
                         boton.disabled = false;
@@ -774,6 +778,14 @@ export class Sidebar {
 
         );
 
+        document.getElementById("requestPreviewBtn")?.addEventListener("click", () => this.openRequestPreview());
+        document.getElementById("closeRequestPreview")?.addEventListener("click", () => document.getElementById("requestPreviewDialog").close());
+        this.requestSettings = { groupName: "Requerimientos", groupUrl: null };
+        loadRequestSettings().then(settings => {
+            this.requestSettings = settings;
+            this.updateRequestCounter();
+        });
+        document.getElementById("openRequestGroupBtn")?.addEventListener("click", () => this.copyAndOpenGroup());
         this.copyRequestBtn?.addEventListener(
 
             "click",
@@ -906,16 +918,17 @@ export class Sidebar {
         // RESTAURAR ÚLTIMA ÁREA
         // ==========================================
 
-        const lastArea = localStorage.getItem("lastArea");
+        let lastArea = null;
+        try { lastArea = localStorage.getItem("lastArea"); } catch {}
 
         if (
             lastArea &&
-            AREA_CONFIG.some(area => area.id === lastArea)
+            this.areas.some(area => area.id === lastArea)
         ) {
 
             this.currentArea = lastArea;
 
-            const areaConfig = AREA_CONFIG.find(
+            const areaConfig = this.areas.find(
                 area => area.id === lastArea
             );
 
@@ -1006,51 +1019,15 @@ export class Sidebar {
     // ==========================================
 
     render() {
-
-        this.petsList.style.opacity = "0";
-
-        requestAnimationFrame(() => {
-
-            this.petsList.innerHTML = "";
-
-            // Mantener la navegación original de PETS.
-            if (this.bibliotecaActual === "pets") {
-
-                if (this.viewMode === "areas") {
-
-                    this.renderAreas();
-
-                } else {
-
-                    this.renderPets();
-
-                }
-
-            }
-
-            // Navegación de FDS y Manuales.
-            else {
-
-                if (this.viewMode === "areas") {
-
-                    this.renderCategoriasDocumentales();
-
-                } else {
-
-                    this.renderDocumentos();
-
-                }
-
-            }
-
-            requestAnimationFrame(() => {
-
-                this.petsList.style.opacity = "1";
-
-            });
-
-        });
-
+        // Actualizar en una sola operación: no dejar filtros contra tarjetas antiguas.
+        this.petsList.replaceChildren();
+        if (this.bibliotecaActual === "pets") {
+            if (this.viewMode === "areas") this.renderAreas();
+            else this.renderPets();
+        } else {
+            if (this.viewMode === "areas") this.renderCategoriasDocumentales();
+            else this.renderDocumentos();
+        }
     }
 
     // ==========================================
@@ -3403,7 +3380,9 @@ export class Sidebar {
     // ==========================================
 
     showAreas(){
-
+        this.currentArea = "TODOS";
+        if (this.searchInput) this.searchInput.value = "";
+        if (this.searchClear) this.searchClear.hidden = true;
         this.viewMode="areas";
 
         if(this.currentAreaName){
@@ -3420,10 +3399,10 @@ export class Sidebar {
 
         if(this.searchInput){
 
-            this.searchInput.disabled = true;
+            this.searchInput.disabled = false;
 
             this.searchInput.placeholder =
-                "Seleccione un área";
+                "Buscar PET o área...";
 
         }
 
@@ -3470,7 +3449,7 @@ export class Sidebar {
 
         if(this.currentAreaName){
 
-            const areaConfig = AREA_CONFIG.find(
+            const areaConfig = this.areas.find(
                 a => a.id === area
             );
 
@@ -3516,7 +3495,7 @@ export class Sidebar {
 
         const frag = document.createDocumentFragment();
 
-        AREA_CONFIG.forEach(area => {
+        this.areas.forEach(area => {
 
             // ==========================
             // CONTADOR DE PETS
@@ -3576,7 +3555,7 @@ export class Sidebar {
 
                 <div class="area-card-count">
 
-                    ${total} procedimientos
+                    ${total} ${total === 1 ? "procedimiento" : "procedimientos"}
 
                 </div>
 
@@ -3642,7 +3621,12 @@ export class Sidebar {
 
                 if (this.bibliotecaActual === "pets") {
 
-                    // Conservar el buscador original.
+                    if (this.viewMode === "areas" && this.searchInput.value.trim()) {
+                        const query = this.searchInput.value;
+                        this.selectArea("TODOS");
+                        this.searchInput.value = query;
+                        this.searchClear.hidden = false;
+                    }
                     this.filterPets();
 
                 } else {
@@ -3691,11 +3675,7 @@ export class Sidebar {
             let match = true;
             
             if (query) {
-                const normNombre = this.normalize(pet.nombre);
-                const matchName  = normNombre.includes(query);
-                const matchArea  = Object.keys(pet.archivos)
-                    .some(a => this.normalize(a).includes(query));
-                match = matchName || matchArea;
+                match = matchesPet(pet, raw);
             }
 
             const areaMatch =
@@ -3890,7 +3870,7 @@ export class Sidebar {
 
         if (this.viewMode === "areas") {
 
-            const totalAreas = AREA_CONFIG.filter(
+            const totalAreas = this.areas.filter(
                 area => area.id !== "TODOS"
             ).length;
 
@@ -4004,17 +3984,9 @@ export class Sidebar {
     // 📚 EXTRACT VERSION
     // ================================
 
-    extractVersionFromPath(path){
+    extractVersionFromPath(path) { return extractVersion(path); }
 
-        const match =
-            path.match(
-                /(VERSION|VER|V)[\s_-]*(\d+)/i
-            );
 
-        return match
-            ? match[2].padStart(2,"0")
-            : null;
-    }
 
     // ================================
     // 📚 TARJETAS PETS
@@ -4344,6 +4316,14 @@ export class Sidebar {
         // clic en botón área = abrir PDF
         // ==========================================
 
+        header.setAttribute("role", "button");
+        header.tabIndex = 0;
+        header.setAttribute("aria-label", `Abrir procedimiento ${pet.nombre}`);
+        header.setAttribute("aria-expanded", "false");
+        areasRow.inert = true;
+        header.addEventListener("keydown", event => {
+            if (event.key === "Enter" || event.key === " ") { event.preventDefault(); header.click(); }
+        });
         header.addEventListener(
             "click",
             () => {
@@ -4366,9 +4346,9 @@ export class Sidebar {
                         );
 
 
-                        item.areasRow.classList.add(
-                            "areas-collapsed"
-                        );
+                        item.areasRow.classList.add("areas-collapsed");
+                        item.areasRow.inert = true;
+                        item.card.querySelector(".pet-card-header")?.setAttribute("aria-expanded", "false");
 
 
                         item.chevron.classList.remove(
@@ -4390,9 +4370,9 @@ export class Sidebar {
                     );
 
 
-                    areasRow.classList.remove(
-                        "areas-collapsed"
-                    );
+                    areasRow.classList.remove("areas-collapsed");
+                    areasRow.inert = false;
+                    header.setAttribute("aria-expanded", "true");
 
 
                     chevron.classList.add(
@@ -4444,11 +4424,16 @@ export class Sidebar {
             try {
                 this.setActive(card, btn, areaIndicator, area);
 
-                localStorage.setItem("lastPDF",      path);
-                localStorage.setItem("lastPetName",  petName);
-                localStorage.setItem("lastAreaName", areaName);
+                try {
+                    localStorage.setItem("lastPDF", path);
+                    localStorage.setItem("lastPetName", petName);
+                    localStorage.setItem("lastAreaName", areaName);
+                } catch { /* La navegación funciona aunque el almacenamiento esté bloqueado. */ }
 
-                await this.onOpenPDF(path, petName, areaName);
+                await this.onOpenPDF(path, petName, areaName, {
+                    ...this.config.pets.find(item => item.nombre === petName),
+                    bucket: "pets", ...documentMetadata(this.config.pets.find(item => item.nombre === petName), path, area)
+                });
             } catch (err) {
                 console.error("❌ PDF ERROR:", err);
             }
@@ -4500,6 +4485,7 @@ export class Sidebar {
         this.solicitudes.setBiblioteca(tipo);
 
         this.requestVisible = true;
+        document.getElementById("requestQuantityOptions").open = false;
 
         // Abrir siempre en la vista «Todos».
         this.requestView = "todos";
@@ -4643,7 +4629,7 @@ export class Sidebar {
 
         if (tipo === "pets") {
 
-            grupos = AREA_CONFIG
+            grupos = this.areas
 
                 .filter(area => area.id !== "TODOS")
 
@@ -5436,6 +5422,27 @@ export class Sidebar {
     // ==========================================
 
     updateRequestCounter() {
+        const count = this.solicitudes.obtenerSeleccionados(this.bibliotecaActual).length;
+        const badge = document.getElementById("requestDraftBadge");
+        if (badge) { badge.textContent = count; badge.hidden = count === 0; }
+        const message = this.generateRequestText();
+        const preview = document.getElementById("requestMessagePreview");
+        if (preview) preview.value = message;
+        document.getElementById("requestPreviewDetails").hidden = count === 0;
+        const previewButton = document.getElementById("requestPreviewBtn");
+        if (previewButton) previewButton.disabled = count === 0;
+        if (this.copyRequestBtn) this.copyRequestBtn.disabled = count === 0;
+        const groupButton = document.getElementById("openRequestGroupBtn");
+        if (groupButton) {
+            groupButton.disabled = count === 0 || !this.requestSettings?.groupUrl;
+            groupButton.title = this.requestSettings?.groupUrl ? `Copiar el mensaje y abrir ${this.requestSettings.groupName}` : "Grupo no configurado; puedes copiar el mensaje y pegarlo manualmente";
+        }
+        const note = document.getElementById("requestDeliveryNote");
+        if (note) note.textContent = this.requestSettings?.groupUrl
+            ? `Pega el mensaje en ${this.requestSettings.groupName} y confirma el envío.`
+            : "El grupo está pendiente de configurar. Puedes copiar y pegar el mensaje.";
+
+
 
         const totales =
             this.solicitudes.obtenerTotales(
@@ -5449,7 +5456,7 @@ export class Sidebar {
 
             this.requestCounter.textContent =
 
-                `${total} documento${total === 1 ? "" : "s"} seleccionado${total === 1 ? "" : "s"}`;
+                `${total} seleccionado${total === 1 ? "" : "s"}`;
 
         }
 
@@ -5562,25 +5569,52 @@ export class Sidebar {
 
         if (copied) {
 
-            // Limpiar exclusivamente la biblioteca
-            // cuya solicitud se ha copiado.
-            this.solicitudes.limpiar(tipo);
-
-            this.closeRequestPanel();
+            // Copiar no acredita el envío: conservar el borrador hasta que el usuario lo limpie.
 
             this.showToast(
-                "Solicitud copiada correctamente."
+                "Mensaje copiado. La selección se conserva hasta que pulses Limpiar."
             );
 
         } else {
 
-            this.showToast(
-                "No fue posible copiar la solicitud.",
-                "error"
-            );
+            this.openRequestPreview();
+            const preview = document.getElementById("requestMessagePreview");
+            preview.focus(); preview.select();
+            this.showToast("No fue posible copiar. Puedes seleccionar el mensaje en la vista previa.", "error");
 
         }
 
+    }
+
+    openRequestPreview() {
+        const dialog = document.getElementById("requestPreviewDialog");
+        if (dialog && !dialog.open) dialog.showModal();
+    }
+
+    async copyAndOpenGroup() {
+        const text = this.generateRequestText();
+        const url = this.requestSettings?.groupUrl;
+        if (!text || !url) return;
+        // Reservar la pestaña durante el clic evita bloquearla después de await clipboard.
+        const target = window.open("about:blank", "_blank");
+        if (target) target.opener = null;
+        const copied = await this.copyToClipboard(text);
+        if (!copied) {
+            target?.close();
+            this.openRequestPreview();
+            const preview = document.getElementById("requestMessagePreview");
+            preview.focus(); preview.select();
+            this.showToast("No se pudo copiar. Selecciona el texto de la vista previa.", "error");
+            return;
+        }
+        if (target) {
+            target.location.replace(url);
+            this.showToast("Mensaje copiado. Pégalo en el grupo y confirma el envío.");
+        } else {
+            const fallback = document.getElementById("requestGroupFallback");
+            fallback.href = url; fallback.hidden = false;
+            this.showToast("Mensaje copiado. Usa el enlace Abrir grupo para continuar.", "warning");
+        }
     }
 
     // ==========================================
@@ -5792,13 +5826,12 @@ export class Sidebar {
             // En FDS y Manuales estará disponible
             // desde la pantalla de categorías.
 
-            this.searchInput.disabled =
-                tipo === "pets";
+            this.searchInput.disabled = false;
 
             const placeholders = {
 
                 pets:
-                    "Seleccione un área",
+                    "Buscar PET o área...",
 
                 fds:
                     "Buscar FDS, código o fabricante...",

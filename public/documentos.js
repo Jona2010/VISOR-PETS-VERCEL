@@ -1,3 +1,5 @@
+import { extractVersion, documentMetadata } from "./document-state.js";
+
 /* =========================================================
    VISOR DOCUMENTAL INTELLIALL
 
@@ -255,6 +257,13 @@ export class DocumentosManager {
 
             }
 
+            for (const pet of catalogo.pets) {
+                if (!pet || typeof pet.nombre !== "string" || !pet.nombre.trim() ||
+                    !pet.archivos || typeof pet.archivos !== "object" || Array.isArray(pet.archivos) ||
+                    Object.values(pet.archivos).some(path => typeof path !== "string" || !path.toLowerCase().endsWith(".pdf"))) {
+                    throw new Error("El catálogo PETS contiene un documento o una ruta no válida");
+                }
+            }
             return;
 
         }
@@ -484,9 +493,7 @@ export class DocumentosManager {
 
                     path,
 
-                    version: this.extraerVersion(
-                        path
-                    )
+                    ...documentMetadata(pet, path, area)
 
                 });
 
@@ -503,26 +510,8 @@ export class DocumentosManager {
        12. EXTRAER VERSIÓN
     ===================================================== */
 
-    extraerVersion(path = "") {
+    extraerVersion(path = "") { return extractVersion(path); }
 
-        const archivo =
-            path.split("/").pop() || "";
-
-
-        const coincidencia = archivo.match(
-
-            /(?:VER(?:SI[OÓ]N)?|V)[\s._-]*(\d{1,2})/i
-
-        );
-
-
-        return coincidencia
-
-            ? coincidencia[1].padStart(2, "0")
-
-            : null;
-
-    }
 
 
     /* =====================================================

@@ -45,6 +45,45 @@ export class ZoomManager {
         this.anchor = null;
 
         this.initialize();
+        this.initializePinch();
+    }
+
+    initializePinch() {
+        let initial = null;
+        const distance = touches => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+        this.viewerContainer?.addEventListener("touchstart", event => {
+            if (event.touches.length === 2 && this.viewer.pdfDoc) {
+                initial = { distance: distance(event.touches), scale: this.targetZoom };
+            }
+        }, { passive: true });
+        this.viewerContainer?.addEventListener("touchmove", event => {
+            if (!initial || event.touches.length !== 2) return;
+            event.preventDefault();
+            this.anchor = {
+                clientX: (event.touches[0].clientX + event.touches[1].clientX) / 2,
+                clientY: (event.touches[0].clientY + event.touches[1].clientY) / 2
+            };
+            this.isFitMode = false;
+            this.updateFitButton(false);
+            this.zoomTo(initial.scale * distance(event.touches) / Math.max(1, initial.distance));
+        }, { passive: false });
+        for (const type of ["touchend", "touchcancel"]) {
+            this.viewerContainer?.addEventListener(type, () => { initial = null; }, { passive: true });
+        }
+    }
+
+    resetForDocument(scale) {
+        if (this.animId) cancelAnimationFrame(this.animId);
+        this.animId = null;
+        clearTimeout(this.renderTimer);
+        this.zoom = scale;
+        this.targetZoom = scale;
+        this.previousZoom = scale;
+        this.anchor = null;
+        this.isFitMode = true;
+        if (this.pdfViewer) this.pdfViewer.style.transform = "";
+        if (this.zoomLabel) this.zoomLabel.textContent = Math.round(scale * 100) + "%";
+        this.updateFitButton(true);
     }
 
     // ================================
@@ -89,21 +128,7 @@ export class ZoomManager {
             this.isMobile = window.matchMedia("(max-width: 768px)").matches;
             this.MAX_ZOOM =
                 this.isMobile ? 3 : 5;
-            if (this.isFitMode) {
-
-                this._calcFitScale()
-                    .then(scale => {
-
-                        if(scale){
-
-                            this.zoom = scale;
-                            this.targetZoom = scale;
-
-                        }
-
-                    });
-
-            }
+            // initializeResize vuelve a aplicar el ajuste y su geometría real.
         }, { passive: true });
     }
 

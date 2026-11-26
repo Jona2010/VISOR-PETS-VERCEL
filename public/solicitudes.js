@@ -1,3 +1,5 @@
+import { readStored, writeStored } from "./document-state.js";
+
 /* =========================================================
    VISOR DOCUMENTAL INTELLIALL
 
@@ -114,6 +116,15 @@ export class SolicitudesManager {
         // Callback opcional para actualizar la interfaz.
 
         this.onChange = null;
+        const draft = readStored("intelliall.solicitudes.v1", []);
+        if (Array.isArray(draft)) for (const item of draft.slice(0, 2000)) {
+            try {
+                if (!item || typeof item !== "object") continue;
+                const cantidad = this.validarCantidad(item.cantidad);
+                const key = this.generarClave(item);
+                this.seleccion.set(key, { ...item, cantidad });
+            } catch { /* Descartar solo las entradas corruptas. */ }
+        }
 
     }
 
@@ -1314,6 +1325,7 @@ export class SolicitudesManager {
     ===================================================== */
 
     notificarCambio() {
+        writeStored("intelliall.solicitudes.v1", [...this.seleccion.values()]);
 
         if (!this.onChange) {
 

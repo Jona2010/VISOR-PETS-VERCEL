@@ -1,5 +1,7 @@
-import { createClient }
-from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
+import { buildContentIndex, attachHeadingLocations, activeHeadingId } from "./content-index.js";
+import * as pdfjsLib from "./vendor/pdfjs/pdf.mjs";
+import { LatestOperation, documentMetadata, DOCUMENT_STATES } from "./document-state.js";
+const { createClient } = window.supabase;
 
 import { PDFViewer }
 from "./pdf-viewer.js";
@@ -13,56 +15,7 @@ from "./sidebar.js";
 import { DocumentosManager }
 from "./documentos.js";
 
-// ================================================================
-// 🛑 PATCH: SILENCIAR ERRORES DE WORKER (AGREGAR AQUÍ)
-// ================================================================
 
-// ✅ Parchear la función ensureNotTerminated del worker
-(function patchWorkerErrors() {
-    // Crear un filtro para errores de worker
-    const workerErrorFilter = (message) => {
-        return message?.includes?.('Worker was terminated') ||
-               message?.includes?.('Worker was destroyed') ||
-               message?.includes?.('ensureNotTerminated');
-    };
-
-    // ✅ Capturar errores de promesas
-    window.addEventListener('unhandledrejection', function(event) {
-        const error = event.reason;
-        const msg = error?.message || error?.toString?.() || '';
-        
-        if (workerErrorFilter(msg)) {
-            event.preventDefault();
-            event.stopPropagation();
-            console.debug('⏹️ Worker error silenciado');
-            return true;
-        }
-    });
-
-    // ✅ Capturar errores de eventos
-    window.addEventListener('error', function(event) {
-        const msg = event.message || '';
-        if (workerErrorFilter(msg)) {
-            event.preventDefault();
-            event.stopPropagation();
-            console.debug('⏹️ Worker error silenciado');
-            return true;
-        }
-    }, true);
-
-    // ✅ Parchear console.error para filtrar errores de worker
-    const originalConsoleError = console.error;
-    console.error = function(...args) {
-        const msg = args.join(' ');
-        if (workerErrorFilter(msg)) {
-            // Silenciar completamente
-            return;
-        }
-        originalConsoleError.apply(console, args);
-    };
-
-    //console.log('✅ Worker error filter installed');
-})();
 
 // =========================================================
 // LOADERS PARA PETS
@@ -72,9 +25,13 @@ from "./documentos.js";
 // LOADER DE INICIO (SPLASH)
 // ================================
 
-function showInitialSplash() {
+async function showInitialSplash() {
     const splash = document.getElementById('initialSplash');
-    if (splash) splash.classList.remove('hide');
+    if (!splash) return;
+    splash.classList.remove('hide');
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    splash.classList.add('welcome-playing');
+    await new Promise(resolve => setTimeout(resolve, 4000));
 }
 
 function hideInitialSplash() {
@@ -152,7 +109,7 @@ class AreaLoader {
         const progress = (current / total) * 100;
         
         // Actualizar barra
-        this.fill.style.width = progress + '%';
+        this.fill.style.width = (total > 0 ? Math.min(progress, 100) : 30) + "%";
         this.percentage.textContent = Math.round(progress) + '%';
         
         // Actualizar contador
@@ -387,13 +344,13 @@ class PDFDownloadLoader {
         const progressStr = Math.round(progress);
         
         // Actualizar barra
-        this.fill.style.width = progress + '%';
-        this.percentage.textContent = progressStr + '%';
+        this.fill.style.width = (total > 0 ? Math.min(progress, 100) : 30) + "%";
+        this.percentage.textContent = total > 0 ? progressStr + "%" : "Descargando…";
         
         // Actualizar tamaño
         const loadedMB = (loaded / (1024 * 1024)).toFixed(1);
         const totalMB = (total / (1024 * 1024)).toFixed(1);
-        this.size.textContent = `${loadedMB} / ${totalMB} MB`;
+        this.size.textContent = total > 0 ? `${loadedMB} / ${totalMB} MB` : `${loadedMB} MB recibidos`;
         
         // Calcular velocidad
         const now = Date.now();
@@ -437,9 +394,7 @@ class PDFDownloadLoader {
         this.fill.style.width = '0%';
         this.fill.style.background = '#dc2626';
         
-        setTimeout(() => {
-            this.hide();
-        }, 3000);
+
     }
 }
 
@@ -447,42 +402,7 @@ class PDFDownloadLoader {
 // FUNCIÓN PARA DESCARGAR PDF CON PROGRESO
 // ================================
 
-async function downloadPDFWithProgress(url, pet, onProgress) {
-    const response = await fetch(url);
-    
-    if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-    
-    const contentLength = response.headers.get('content-length');
-    const total = contentLength ? parseInt(contentLength, 10) : 0;
-    
-    const reader = response.body.getReader();
-    const chunks = [];
-    let loaded = 0;
-    
-    while (true) {
-        const { done, value } = await reader.read();
-        
-        if (done) break;
-        
-        chunks.push(value);
-        loaded += value.length;
-        
-        if (onProgress) {
-            onProgress(loaded, total);
-        }
-    }
-    
-    const allChunks = new Uint8Array(loaded);
-    let position = 0;
-    for (const chunk of chunks) {
-        allChunks.set(chunk, position);
-        position += chunk.length;
-    }
-    
-    return allChunks.buffer;
-}
+
 
 // ================================
 // INSTANCIAR LOADERS
@@ -660,8 +580,7 @@ function changeAreaWithLoader(area) {
 // ================================
 
 async function initializeAppWithLoader() {
-    // Mostrar splash rápido
-    showInitialSplash();
+    const welcomeReady = showInitialSplash();
     
     try {
         // Cargar la configuración actual de PETS.
@@ -682,7 +601,7 @@ async function initializeAppWithLoader() {
         // Inicializar los componentes de la aplicación.
         await initializeApp();
 
-        // Ocultar el splash cuando la aplicación esté preparada.
+        await welcomeReady;
         hideInitialSplash();
         
         console.log('✅ App iniciada (carga bajo demanda)');
@@ -714,8 +633,8 @@ let currentPath = null;
 let loading     = false;
 const versionCache = new Map();
 
-const pdfCache = new Map();
-const MAX_CACHE_SIZE = 10;
+const pdfOperation = new LatestOperation();
+let currentDocument = null;
 
 let isMobile = window.matchMedia("(max-width: 900px)").matches;
 
@@ -734,7 +653,7 @@ async function initializeApp() {
         // No mostrar splash aquí, ya lo maneja initializeAppWithLoader
         // togglePDFSplash(true);
 
-        pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdf.worker.min.js";
+        pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs/pdf.worker.mjs", import.meta.url).href;
 
         // Reutilizar la configuración cargada durante el inicio.
         if (!config) {
@@ -762,6 +681,7 @@ async function initializeApp() {
             onPageChange: (page, total) => {
                 updatePageUI(page, total);
                 syncSearchWithCurrentPage(page);
+                highlightContentPage(page);
             }
         });
 
@@ -788,13 +708,15 @@ async function initializeApp() {
         initializeMobileSidebar();
         initializePageNav();
         initializeExplorer();
+        initializeDocumentInfo();
+        setDocumentControls(false);
 
         console.log("✅ APP READY");
         togglePDFSplash(false);
 
     } catch (error) {
         console.error("❌ INIT ERROR:", error);
-        showFatalError("No se pudo iniciar el visor", null);
+        throw error;
     }
 }
 
@@ -1069,6 +991,15 @@ function initializeExplorer(){
     };
 
     initializeExplorerEvents();
+    initializeIndexTabs();
+    let contentScrollFrame = null;
+    viewer.container.addEventListener("scroll", () => {
+        if (contentScrollFrame) return;
+        contentScrollFrame = requestAnimationFrame(() => {
+            contentScrollFrame = null;
+            highlightContentPage(viewer.currentPage);
+        });
+    }, { passive: true });
 
     if(!explorer.panel){
 
@@ -1445,7 +1376,7 @@ function clearExplorerSearch(enfocar = true){
 
     if(explorer.searchResults){
 
-        explorer.searchResults.innerHTML = "";
+        // Conservar el contenedor y sus controles; limpiar únicamente searchList.
 
     }
 
@@ -1555,7 +1486,7 @@ async function performExplorerSearch(){
 
     if(explorer.searchResults){
 
-        explorer.searchResults.innerHTML = "";
+        // Conservar el contenedor y sus controles; limpiar únicamente searchList.
 
     }
 
@@ -2386,10 +2317,11 @@ function toggleSearchPanel() {
 // ================================
 
 function openSearchPanel() {
+    clearTimeout(explorer.searchCloseTimer);
 
     if (
         !viewer?.pdfDoc ||
-        currentBucket !== "pets"
+        !viewer.searchReady
     ) {
 
         return;
@@ -2513,8 +2445,8 @@ function closeSearchPanel() {
         );
 
 
-    setTimeout(() => {
-
+    explorer.searchCloseTimer = setTimeout(() => {
+        if (searchPanelOpen) return;
         explorer.searchDrawer.hidden =
             true;
 
@@ -2548,6 +2480,7 @@ function toggleExplorer(){
 }
 
 function openExplorer(){
+    clearTimeout(explorer.closeTimer);
 
     if(!explorer.panel) return;
 
@@ -2588,7 +2521,7 @@ function openExplorer(){
         explorer.panel.classList.add("visible");
 
         explorer.overlay?.classList.add("visible");
-
+        document.getElementById("contentIndexTab")?.focus();
     });
 
 }
@@ -2640,8 +2573,8 @@ function closeExplorer(){
         );
 
 
-    setTimeout(()=>{
-
+    explorer.closeTimer = setTimeout(()=>{
+        if (explorerOpen) return;
         explorer.panel.hidden =
             true;
 
@@ -2691,255 +2624,136 @@ function renderExplorer() {
 // 📋 RENDER TASK STEPS
 // ================================
 
-function renderTaskSteps(){
-
-    if(!explorer.stepsView) return;
-
-    const steps = viewer?.getTaskSteps?.() || [];
-
-    if(!Array.isArray(steps)){
-
-        console.warn("TaskSteps inválido:", steps);
-
-        return;
-
-    }
-
-    explorer.stepsView.innerHTML = "";
-
-    // ---------------------------------
-    // Actualizar contador
-    // ---------------------------------
-
-    const counter = document.getElementById("stepsCount");
-
-    if(counter){
-
-        counter.textContent =
-            `${steps.length} ${steps.length === 1 ? "paso" : "pasos"}`;
-
-    }
-
-    // ---------------------------------
-    // Estado vacío
-    // ---------------------------------
-
-    if(!steps.length){
-
-        explorer.stepsView.innerHTML = `
-
-            <div class="explorer-empty">
-
-                <div class="explorer-empty-icon">
-
-                    📄
-
-                </div>
-
-                <h3>
-
-                    No se encontraron pasos
-
-                </h3>
-
-                <p>
-
-                    Este PETS no contiene una sección
-                    de pasos de la tarea reconocible.
-
-                </p>
-
-            </div>
-
-        `;
-
-        return;
-
-    }
-
-    // ---------------------------------
-    // Ordenar pasos
-    // ---------------------------------
-
-    const orderedSteps = [...steps].sort(
-
-        (a,b)=>a.step-b.step
-
-    );
-
-    // ---------------------------------
-    // Crear fragmento
-    // ---------------------------------
-
-    const fragment = document.createDocumentFragment();
-
-    orderedSteps.forEach((step,index)=>{
-
-        const card = renderStepCard(step);
-
-        // Animación escalonada
-
-        card.style.animationDelay = `${index * 40}ms`;
-
-        fragment.appendChild(card);
-
-    });
-
-    explorer.stepsView.appendChild(fragment);
-
+function getContentEntries() {
+    return attachHeadingLocations(buildContentIndex(viewer?.getMainDocumentSections?.() || [], viewer?.getTaskSteps?.() || [], viewer?.documentBookmarks || []), viewer?.pageTextFragments);
 }
 
-// ================================
-// 📄 STEP CARD (NUEVO DISEÑO)
-// ================================
-
-// ================================
-// 📄 STEP CARD (CON SUBSECCIONES)
-// ================================
-
-function renderStepCard(step) {
-
-    const card = document.createElement("button");
-    card.className = "explorer-step";
-    card.type = "button";
-    card.dataset.step = step.step;
-    card.dataset.page = step.page;
-    card.dataset.id = step.id;
-
-    // Verificar si tiene items/subsecciones
-    const hasItems = step.items && step.items.length > 0;
-
-    card.innerHTML = `
-
-        <div class="explorer-step-header">
-
-            <div class="explorer-step-number">
-                ${step.step}
-            </div>
-
-            <div class="explorer-step-body">
-
-                <div class="explorer-step-title">
-                    ${step.title}
-                </div>
-
-                <div class="explorer-step-page">
-
-                    <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        aria-hidden="true">
-
-                        <path
-                            d="M7 3H15L20 8V21H7V3Z"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linejoin="round"/>
-
-                        <path
-                            d="M15 3V8H20"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linejoin="round"/>
-
-                    </svg>
-
-                    Página ${step.page}
-
-                </div>
-
-            </div>
-
-            <div class="explorer-step-arrow">
-
-                <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    aria-hidden="true"
-                    class="arrow-icon">
-
-                    <path
-                        d="M9 6L15 12L9 18"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"/>
-
-                </svg>
-
-            </div>
-
-        </div>
-
-        ${hasItems ? `
-            <div class="explorer-step-content" style="display: none;">
-
-                <div class="explorer-step-items">
-
-                    ${step.items.map((item, idx) => `
-                        <div class="explorer-step-item">
-
-                            <div class="explorer-item-number">${idx + 1}</div>
-
-                            <div class="explorer-item-text">
-                                ${escapeHtml(item.text)}
-                            </div>
-
-                            <div class="explorer-item-page">
-                                Pág. ${item.page}
-                            </div>
-
-                        </div>
-                    `).join('')}
-
-                </div>
-
-            </div>
-        ` : ''}
-
-    `;
-
-    // EVENT: Click en el header para navegar
-    const header = card.querySelector(".explorer-step-header");
-    header.addEventListener("click", (e) => {
-        e.stopPropagation();
-
-        // Quitar selección anterior
-        document
-            .querySelectorAll(".explorer-step.active")
-            .forEach(el => el.classList.remove("active"));
-
-        // Seleccionar tarjeta
-        card.classList.add("active");
-
-        // Navegar al paso
-        if (viewer?.goToTaskStep) {
-            viewer.goToTaskStep(step.id);
-        }
-    });
-
-    // EVENT: Click en la flecha para expandir/contraer
-    if (hasItems) {
-        const arrow = card.querySelector(".arrow-icon");
-        const content = card.querySelector(".explorer-step-content");
-
-        arrow.addEventListener("click", (e) => {
-            e.stopPropagation();
-            e.preventDefault();
-
-            const isVisible = content.style.display !== "none";
-            content.style.display = isVisible ? "none" : "block";
-
-            // Rotar la flecha
-            arrow.style.transform = isVisible ? "rotate(0deg)" : "rotate(90deg)";
-        });
+function selectIndexTab(view) {
+    const versions = view === "versions";
+    document.getElementById("stepsView").hidden = versions;
+    document.getElementById("indexVersionsView").hidden = !versions;
+    for (const [id, selected] of [["contentIndexTab", !versions], ["contentVersionsTab", versions]]) {
+        const button = document.getElementById(id);
+        button.classList.toggle("active", selected);
+        button.setAttribute("aria-selected", String(selected));
+        button.tabIndex = selected ? 0 : -1;
     }
+}
 
-    return card;
+function initializeIndexTabs() {
+    const tabs = [document.getElementById("contentIndexTab"), document.getElementById("contentVersionsTab")];
+    tabs.forEach((button, index) => {
+        button.addEventListener("click", () => selectIndexTab(index ? "versions" : "index"));
+        button.addEventListener("keydown", event => {
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index;
+            selectIndexTab(next ? "versions" : "index");
+            tabs[next].focus();
+        });
+    });
+    explorer.panel.addEventListener("keydown", event => {
+        if (event.key === "Escape") { event.preventDefault(); closeExplorer(); }
+        if (event.key !== "Tab") return;
+        const focusable = [...explorer.panel.querySelectorAll("button:not([disabled]):not([tabindex='-1'])")].filter(el => el.getClientRects().length);
+        const first = focusable[0], last = focusable.at(-1);
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    });
+}
+
+function paintContentSelection(id) {
+    explorer.activeContentId = id;
+    for (const row of document.querySelectorAll(".toc-row")) {
+        const selected = row.dataset.entryId === id;
+        row.classList.toggle("active", selected);
+        if (selected) row.setAttribute("aria-current", "location"); else row.removeAttribute("aria-current");
+    }
+}
+
+function highlightContentPage(page) {
+    if (explorer.isNavigatingContent || !viewer?.pdfDoc || !explorer.contentEntries?.length) return;
+    const positions = explorer.contentEntries.map(entry => ({id:entry.id, page:entry.page, top:viewer.getHeadingPosition(entry)}));
+    const selected = explorer.contentEntries.find(entry => entry.id === explorer.activeContentId);
+    const selectedPosition = positions.find(entry => entry.id === selected?.id);
+    if (selected && !selected.location && selected.page === page) return;
+    const end = viewer.container.scrollHeight - viewer.container.clientHeight;
+    if (selectedPosition && viewer.container.scrollTop >= end - 2 && selectedPosition.top >= viewer.container.scrollTop
+        && selectedPosition.top < viewer.container.scrollTop + viewer.container.clientHeight) return;
+    paintContentSelection(activeHeadingId(positions, viewer.container.scrollTop, explorer.activeContentId));
+}
+
+function renderTaskSteps() {
+    const entries = getContentEntries();
+    explorer.contentEntries = entries;
+    const container = explorer.stepsView;
+    container.replaceChildren();
+    document.getElementById("stepsCount").textContent = `${entries.length} ${entries.length === 1 ? "sección" : "secciones"}`;
+    if (!entries.length) {
+        const empty = document.createElement("p");
+        empty.className = "toc-empty";
+        empty.textContent = "No se pudo detectar un índice. Puedes buscar texto o navegar por páginas.";
+        container.append(empty);
+    }
+    const list = document.createElement("ol");
+    list.className = "toc-list";
+    for (const entry of entries) {
+        const item = document.createElement("li");
+        item.className = "toc-item";
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "toc-row";
+        row.dataset.page = entry.page;
+        row.dataset.entryId = entry.id;
+        row.dataset.anchorY = entry.location?.y ?? "";
+        row.title = entry.location ? "Ir al título de la sección" : "Ir a la página; título sin posición exacta";
+        row.dataset.level = entry.level;
+        row.style.setProperty("--toc-level", entry.level - 1);
+        const title = document.createElement("span");
+        title.className = "toc-title";
+        title.textContent = entry.title;
+        const page = document.createElement("span");
+        page.className = "toc-page";
+        page.textContent = entry.page;
+        page.setAttribute("aria-label", `Página ${entry.page}`);
+        row.setAttribute("aria-label", `${entry.title}. Página ${entry.page}`);
+        row.append(title, page);
+        row.addEventListener("click", async () => {
+            const navigation = explorer.contentNavigationId = (explorer.contentNavigationId || 0) + 1;
+            explorer.isNavigatingContent = true;
+            paintContentSelection(entry.id);
+            try {
+                const moved = await viewer.scrollToHeading(entry);
+                if (navigation !== explorer.contentNavigationId) return;
+                if (moved && window.innerWidth <= 900) closeExplorer();
+            } catch (error) { console.error("No se pudo navegar a la sección:", error); }
+            finally {
+                if (navigation === explorer.contentNavigationId) explorer.isNavigatingContent = false;
+            }
+        });
+        item.append(row); list.append(item);
+    }
+    container.append(list);
+    const versions = document.getElementById("indexVersionsView");
+    versions.replaceChildren();
+    const metadata = documentMetadata(currentDocument || {}, currentPath || "", currentDocument?.area || "");
+    const heading = document.createElement("h3"); heading.textContent = "Versiones del documento"; versions.append(heading);
+    for (const value of [
+        `Revisión actual: ${metadata.version || "No registrada"}`,
+        `Estado: ${DOCUMENT_STATES[metadata.estado] || DOCUMENT_STATES.sin_verificar}`,
+        `Fecha de revisión: ${metadata.fechaRevision || "No registrada"}`,
+        `Responsable: ${metadata.responsable || "No registrado"}`
+    ]) { const text = document.createElement("p"); text.textContent = value; versions.append(text); }
+    const historyTitle = document.createElement("h4"); historyTitle.textContent = "Historial"; versions.append(historyTitle);
+    const history = Array.isArray(metadata.historial) ? metadata.historial : [];
+    for (const revision of history) {
+        const row = document.createElement("p");
+        row.textContent = `Revisión ${revision.version || "—"} · ${revision.fecha || "Fecha no registrada"} · ${revision.descripcion || ""}`;
+        versions.append(row);
+    }
+    if (!history.length) { const note = document.createElement("p"); note.textContent = "No hay revisiones anteriores registradas."; versions.append(note); }
+    selectIndexTab("index");
+    highlightContentPage(viewer.currentPage);
 }
 
 // ================================
@@ -2956,32 +2770,9 @@ function escapeHtml(text) {
 // 📄 UPDATE EXPLORER INFO
 // ================================
 
-function updateExplorerInfo(){
-
-    if(explorer.title){
-
-        explorer.title.textContent =
-
-            document.getElementById(
-
-                "topBarPetName"
-
-            )?.textContent || "PET";
-
-    }
-
-    if(explorer.subtitle){
-
-        explorer.subtitle.textContent =
-
-            document.getElementById(
-
-                "topBarArea"
-
-            )?.textContent || "";
-
-    }
-
+function updateExplorerInfo() {
+    if (explorer.title) explorer.title.textContent = "Contenido del documento";
+    if (explorer.subtitle) explorer.subtitle.textContent = document.getElementById("topBarArea")?.textContent || "";
 }
 
 // ================================
@@ -2990,8 +2781,12 @@ function updateExplorerInfo(){
 
 function clearExplorer() {
 
-    // Invalidar las tarjetas del PDF anterior.
+    // Invalidar índice y navegación pendientes del PDF anterior.
     explorerRenderedDocument = null;
+    explorer.contentEntries = [];
+    explorer.activeContentId = null;
+    explorer.isNavigatingContent = false;
+    explorer.contentNavigationId = (explorer.contentNavigationId || 0) + 1;
 
     // Limpiar los pasos del PET anterior.
     explorer.stepsView?.replaceChildren();
@@ -3029,45 +2824,49 @@ function clearExplorer() {
 // ================================
 
 function initializeMobileSidebar() {
-
-    const sidebarEl  = document.getElementById("sidebar");
+    const sidebarEl = document.getElementById("sidebar");
     const menuButton = document.getElementById("mobileMenuBtn");
-    const closeBtn   = document.getElementById("closeSidebarBtn");
-    const overlay    = document.getElementById("sidebarOverlay");
-
-    if (!sidebarEl) return;
-
-    function openSidebar() {
-        sidebarEl.classList.add("mobile-open");
-        overlay?.classList.add("visible");
-        menuButton?.setAttribute("aria-expanded", "true");
-    }
-
-    function closeSidebar() {
+    const closeBtn = document.getElementById("closeSidebarBtn");
+    const overlay = document.getElementById("sidebarOverlay");
+    const main = document.getElementById("viewerArea");
+    const media = window.matchMedia("(max-width: 900px)");
+    function closeSidebar(restoreFocus = true) {
         sidebarEl.classList.remove("mobile-open");
-        overlay?.classList.remove("visible");
-        menuButton?.setAttribute("aria-expanded", "false");
+        overlay.classList.remove("visible");
+        menuButton.setAttribute("aria-expanded", "false");
+        main.inert = false;
+        if (restoreFocus && media.matches) menuButton.focus();
+        sidebarEl.inert = media.matches;
+        sidebarEl.setAttribute("aria-hidden", String(media.matches));
     }
-
-    menuButton?.addEventListener("click", openSidebar);
-    closeBtn?.addEventListener("click",   closeSidebar);
-    overlay?.addEventListener("click",    closeSidebar);
-
-    sidebarEl.addEventListener("click", e => {
-
-        if (!isMobile) return;
-
-        const botonPDF = e.target.closest(
-            ".area-btn, .document-card-open"
-        );
-
-        if (botonPDF) {
-
-            setTimeout(closeSidebar, 180);
-
-        }
-
+    function openSidebar() {
+        if (!media.matches) return;
+        sidebarEl.inert = false;
+        sidebarEl.removeAttribute("aria-hidden");
+        sidebarEl.classList.add("mobile-open");
+        overlay.classList.add("visible");
+        menuButton.setAttribute("aria-expanded", "true");
+        main.inert = true;
+        closeBtn.focus();
+    }
+    menuButton.addEventListener("click", openSidebar);
+    closeBtn.addEventListener("click", () => closeSidebar());
+    overlay.addEventListener("click", () => closeSidebar());
+    sidebarEl.addEventListener("click", event => {
+        if (media.matches && event.target.closest(".area-btn, .document-card-open")) closeSidebar();
     });
+    document.addEventListener("keydown", event => {
+        if (!media.matches || !sidebarEl.classList.contains("mobile-open") || sidebar.requestVisible) return;
+        if (event.key === "Escape") { event.preventDefault(); closeSidebar(); }
+        if (event.key === "Tab") {
+            const focusable = [...sidebarEl.querySelectorAll("button:not(:disabled), input:not(:disabled), select, [tabindex='0']")].filter(el => el.getClientRects().length && !el.hidden);
+            const first = focusable[0], last = focusable.at(-1);
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+        }
+    });
+    media.addEventListener("change", () => closeSidebar(false));
+    closeSidebar(false);
 }
 
 /* =====================================================
@@ -3076,6 +2875,11 @@ function initializeMobileSidebar() {
 ===================================================== */
 
 function handleBibliotecaChange(tipo) {
+    pdfOperation.cancel();
+    currentDocument = null;
+    setDocumentControls(false);
+    document.getElementById("documentState").hidden = true;
+    document.getElementById("documentInfoBtn").hidden = true;
 
     /* =====================================================
        01. CERRAR EL EXPLORADOR
@@ -3105,7 +2909,7 @@ function handleBibliotecaChange(tipo) {
 
     }
 
-    explorer.searchResults?.replaceChildren();
+    // El contenedor conserva searchEmpty y searchList entre documentos.
 
     explorer.searchList?.replaceChildren();
 
@@ -3175,10 +2979,7 @@ function handleBibliotecaChange(tipo) {
 
     if (searchPdfBtn) {
 
-        searchPdfBtn.style.display =
-            tipo === "pets"
-                ? ""
-                : "none";
+        searchPdfBtn.style.display = "";
 
         searchPdfBtn.disabled =
             true;
@@ -3285,278 +3086,116 @@ function handleBibliotecaChange(tipo) {
 // 📄 OPEN PDF (VERSIÓN MEJORADA)
 // ================================
 
-async function openPDF(path, petName, areaName, petData) {
-
-    // Los PETS actuales no incluyen el bucket en petData.
-    // Por compatibilidad, utilizamos "pets" por defecto.
-
-    const bucket = petData?.bucket || "pets";
-
-    // ==========================================
-    // INFORMACIÓN SEGÚN EL TIPO DE DOCUMENTO
-    // ==========================================
-
-    const esPETS = bucket === "pets";
-
-    const nombreDocumento =
-        petData?.nombre ||
-        petName ||
-        "Documento sin título";
-
-    const codigoDocumento =
-        petData?.id ||
-        (esPETS ? "PETS ---" : bucket.toUpperCase());
-
-    const tituloCarga = esPETS
-        ? petData?.title || "Preparando procedimiento..."
-        : nombreDocumento;
-
-    // Identificar el archivo por su bucket y su ruta.
-
-    const cacheKey = documentosManager.getCacheKey({
-
-        bucket,
-
-        path
-
-    });
-
+async function openPDF(path, petName, areaName, petData = {}) {
+    const bucket = petData.bucket || "pets";
+    const operation = pdfOperation.begin();
+    loading = true;
+    currentPath = path;
+    currentBucket = bucket;
+    const pet = bucket === "pets" ? config.pets.find(item => item.nombre === petName) : null;
+    currentDocument = { ...pet, ...petData, path, bucket, nombre: petName, area: areaName };
+    const metadata = documentMetadata(currentDocument, path, areaName);
+    hideFatalError();
+    closeExplorer();
+    closeSearchPanel();
+    clearExplorer();
+    clearExplorerSearch(false);
+    viewer.destroy();
+    setDocumentControls(false);
+    toggleEmptyState(false);
+    updateTopBar(petName, [areaName, metadata.version ? `Revisión ${metadata.version}` : "Revisión no registrada"].filter(Boolean).join(" · "));
+    const state = document.getElementById("documentState");
+    state.textContent = DOCUMENT_STATES[metadata.estado] || DOCUMENT_STATES.sin_verificar;
+    state.dataset.state = metadata.estado;
+    state.hidden = false;
+    document.getElementById("documentInfoBtn").hidden = false;
+    document.getElementById("explorerBtn").style.display = bucket === "pets" ? "" : "none";
+    downloadLoader.show({ name: petName, area: areaName, code: petData.codigo || "PDF", title: "Conectando con el documento..." });
+    downloadLoader.percentage.textContent = "Conectando…";
+    document.getElementById("viewerContainer").setAttribute("aria-busy", "true");
     try {
-
-        if (
-
-            loading &&
-
-            currentPath === path &&
-
-            currentBucket === bucket
-
-        ) {
-
-            return;
-
-        }
-
-        loading = true;
-
-        currentPath = path;
-
-        currentBucket = bucket;
-
-        // El explorador de pasos es exclusivo de PETS.
-        const explorerBtn = document.getElementById("explorerBtn");
-
-        const searchPdfBtn =
-            document.getElementById(
-                "searchPdfBtn"
-            );
-
-        if (explorerBtn) {
-
-            explorerBtn.style.display =
-                esPETS ? "" : "none";
-
-        }
-
-        if (searchPdfBtn) {
-
-            searchPdfBtn.style.display =
-                esPETS ? "" : "none";
-
-            searchPdfBtn.disabled =
-                true;
-
-        }
-
-        hideFatalError?.();
-        clearExplorer();
-        clearExplorerSearch(false);
-
-        viewer?.destroy?.();
-        viewer?.clear?.();
-
-        const container = document.getElementById("pdfContainer");
-        if (container) {
-            container.innerHTML = "";
-        }
-
-        toggleEmptyState(false);
-        updateTopBar(petName, areaName);
-
-        // ✅ Verificar si el PDF está en caché
-        let pdfData = pdfCache.get(cacheKey);
-        let fromCache = false;
-
-        if (pdfData) {
-
-            console.log(`📦 PDF en caché: ${petName}`);
-
-            fromCache = true;
-
-            // El archivo ya está descargado.
-            // Solo necesitamos prepararlo para su visualización.
-            downloadLoader.show({
-
-                name: nombreDocumento,
-
-                area: areaName || "--",
-
-                code: codigoDocumento,
-
-                title: tituloCarga
-
-            });
-
-            downloadLoader.speed.textContent =
-                "Archivo recuperado de caché";
-
-        } else {
-            // ✅ Descargar PDF con progreso
-            const pdfUrl = await buildPDFUrl(
-                path,
-                bucket
-            );
-            
-            downloadLoader.show({
-
-                name: nombreDocumento,
-
-                area: areaName || "--",
-
-                code: codigoDocumento,
-
-                title: tituloCarga
-
-            });
-            
-            pdfData = await downloadPDFWithProgress(pdfUrl, petData, (loaded, total) => {
-                downloadLoader.update(loaded, total);
-            });
-            
-            // ✅ Guardar en caché
-            if (pdfCache.size >= MAX_CACHE_SIZE) {
-                // Eliminar el primer elemento (FIFO)
-                const firstKey = pdfCache.keys().next().value;
-                pdfCache.delete(firstKey);
-                console.log(`🗑️ Caché lleno, eliminando: ${firstKey}`);
-            }
-
-            pdfCache.set(cacheKey, pdfData);
-            //console.log(`💾 PDF cacheado: ${petName} (${pdfCache.size}/${MAX_CACHE_SIZE})`);
-        }
-
-        // Crear blob y cargar
-        // Crear el Blob y abrir el documento.
-        const blob = new Blob(
-            [pdfData],
-            { type: "application/pdf" }
-        );
-
-        const blobUrl = URL.createObjectURL(blob);
-
-        try {
-
-            // Preparar el PDF y el índice del explorador.
-            await viewer.load(
-                blobUrl,
-                bucket
-            );
-
-            if (
-                esPETS &&
-                searchPdfBtn
-            ) {
-
-                searchPdfBtn.disabled =
-                    false;
-
-            }
-
-            // Construir las tarjetas de Explorar PETS.
-            // El explorador de pasos solo se construye para PETS.
-            if (esPETS) {
-
-                renderExplorer();
-
-            }
-
-            // Ocultar el indicador cuando termine la preparación.
-            downloadLoader.hide();
-
-        } finally {
-
-            // Mantener temporalmente la URL para las
-            // operaciones internas de PDF.js.
-            setTimeout(() => {
-                URL.revokeObjectURL(blobUrl);
-            }, 10000);
-
-        }
-
-    } catch (error) {
-        // ... manejo de errores (mantener igual)
-        const isWorkerError = 
-            error?.message?.includes('Worker was terminated') ||
-            error?.message?.includes('Worker was destroyed') ||
-            error?.name === 'AbortException';
-
-        if (isWorkerError) {
-            console.debug('⏹️ Carga cancelada (cambio rápido de PET)');
-            downloadLoader.hide();
-            loading = false;
-            return;
-        }
-
-        console.error("❌ PDF ERROR:", error);
-        downloadLoader.error(error.message || 'Error al cargar el PDF');
-
-        if (error?.message?.includes("expired") || error?.status === 400) {
-            try {
-                // ✅ Si falla, eliminar de caché y reintentar
-                pdfCache.delete(cacheKey);
-
-                const freshUrl = await buildPDFUrl(
-                    path,
-                    bucket
-                );
-                await viewer.load(
-                    freshUrl,
-                    bucket
-                );
+        const url = await buildPDFUrl(path, bucket);
+        if (!operation.current()) return;
+        // PDF.js descarga y solicita rangos directamente; no duplicamos el archivo en una caché RAM.
+        await viewer.load(url, bucket, {
+            signal: operation.signal,
+            onProgress: ({ loaded, total }) => {
+                if (operation.current()) downloadLoader.update(loaded, total);
+            },
+            onFirstPage: () => {
+                if (!operation.current()) return;
+                zoom.resetForDocument(viewer.scale);
                 downloadLoader.hide();
-                return;
-            } catch (e2) {
-                if (e2?.message?.includes('Worker was terminated')) {
-                    console.debug('⏹️ Reintento cancelado');
-                    return;
-                }
-                console.error("❌ RETRY ERROR:", e2);
+                setDocumentControls(true);
+                document.getElementById("searchPdfBtn").disabled = true;
+                document.getElementById("explorerBtn").disabled = true;
+                document.getElementById("indexStatus").textContent = "Preparando búsqueda e índice…";
             }
-        }
-
-        clearExplorer();
-        viewer?.destroy?.();
-        viewer?.clear?.();
-
-        const container = document.getElementById("pdfContainer");
-        if (container) {
-            container.innerHTML = "";
-        }
-
-        showFatalError(
-            "No se pudo abrir el PDF",
-            path,
-            {
-                bucket,
-                petName,
-                areaName,
-                petData
-            }
-        );
-
+        });
+        if (!operation.current()) return;
+        if (bucket === "pets") renderExplorer();
+        document.getElementById("searchPdfBtn").disabled = !viewer.searchReady;
+        document.getElementById("explorerBtn").disabled = !getContentEntries().length;
+        document.getElementById("indexStatus").textContent = viewer.hasExtractedText
+            ? "Búsqueda lista" : "PDF sin texto extraíble; la búsqueda requiere OCR";
+        downloadLoader.hide();
+    } catch (error) {
+        if (!operation.current() || operation.signal.aborted) return;
+        console.error("Error al abrir el PDF:", error);
+        downloadLoader.hide();
+        viewer.destroy();
+        setDocumentControls(false);
+        showFatalError("No se pudo abrir el documento", path, { bucket, petName, areaName, petData });
     } finally {
-        loading = false;
+        if (operation.current()) {
+            loading = false;
+            document.getElementById("viewerContainer").setAttribute("aria-busy", "false");
+        }
     }
+}
+
+function setDocumentControls(enabled) {
+    for (const id of ["prevPage", "nextPage", "pageInput", "zoomIn", "zoomOut", "zoomLabel", "fitWidth", "searchPdfBtn", "explorerBtn"]) {
+        const control = document.getElementById(id);
+        if (control) control.disabled = !enabled;
+    }
+    if (enabled && viewer?.pdfDoc) updatePageUI(viewer.currentPage, viewer.pdfDoc.numPages);
+    else document.getElementById("indexStatus").textContent = "";
+}
+
+function initializeDocumentInfo() {
+    const dialog = document.getElementById("documentInfoDialog");
+    document.getElementById("closeDocumentInfo").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+    document.getElementById("documentInfoBtn").addEventListener("click", () => {
+        if (!currentDocument) return;
+        const metadata = documentMetadata(currentDocument, currentPath, currentDocument.area);
+        const content = document.getElementById("documentInfoContent");
+        content.replaceChildren();
+        for (const [label, value] of Object.entries({
+            Documento: currentDocument.nombre, Biblioteca: currentBucket.toUpperCase(),
+            "Área / categoría": currentDocument.area, Revisión: metadata.version || "No registrada",
+            Estado: DOCUMENT_STATES[metadata.estado] || DOCUMENT_STATES.sin_verificar,
+            "Fecha de revisión": metadata.fechaRevision || "No registrada", Responsable: metadata.responsable || "No registrado"
+        })) {
+            const row = document.createElement("p");
+            const title = document.createElement("strong");
+            title.textContent = label + ": ";
+            row.append(title, document.createTextNode(value || "—"));
+            content.append(row);
+        }
+        const heading = document.createElement("h3"); heading.textContent = "Historial de revisiones"; content.append(heading);
+        const history = Array.isArray(metadata.historial) ? metadata.historial : [];
+        if (!history.length) {
+            const note = document.createElement("p"); note.textContent = "No hay revisiones anteriores registradas en el catálogo."; content.append(note);
+        }
+        for (const revision of history) {
+            const row = document.createElement("p");
+            row.textContent = `Revisión ${revision.version || "—"} · ${revision.fecha || "Fecha no registrada"} · ${revision.descripcion || ""}`;
+            content.append(row);
+        }
+        dialog.showModal();
+    });
 }
 
 // ================================
@@ -3746,6 +3385,8 @@ function initializeKeyboard() {
     document.addEventListener("keydown", e => {
 
         const key = e.key;
+        if (e.defaultPrevented || e.target.closest("#explorerPanel, #searchPanel, #requestPanel, dialog")) return;
+        if (e.target.closest("input, textarea, select, [contenteditable=true]")) return;
 
         // Bloquear guardado e impresión
         if (e.ctrlKey && (key === "s" || key === "p")) {
@@ -3773,10 +3414,12 @@ function initializeKeyboard() {
         // Flechas → páginas (solo si el foco no está en un input)
         if (document.activeElement?.tagName === "INPUT") return;
 
-        if (key === "ArrowRight" || key === "ArrowDown") {
+        if (key === "ArrowRight" && viewer?.pdfDoc) {
+            e.preventDefault();
             viewer?.scrollToPage((viewer.currentPage || 0) + 1);
         }
-        if (key === "ArrowLeft" || key === "ArrowUp") {
+        if (key === "ArrowLeft" && viewer?.pdfDoc) {
+            e.preventDefault();
             viewer?.scrollToPage((viewer.currentPage || 0) - 1);
         }
     });
@@ -3857,8 +3500,12 @@ function initializeVisibility() {
 // ================================
 
 function initializeOnlineStatus() {
-    window.addEventListener("offline", () => showLoading("Sin conexión"));
-    window.addEventListener("online",  () => hideLoading());
+    window.addEventListener("offline", () => {
+        document.getElementById("indexStatus").textContent = "Sin conexión. El documento abierto puede seguir disponible.";
+    });
+    window.addEventListener("online", () => {
+        document.getElementById("indexStatus").textContent = viewer?.searchReady ? "Búsqueda lista" : "Conexión restablecida";
+    });
 }
 
 // ================================
@@ -3934,46 +3581,6 @@ function hideFatalError() {
 // EXTRACT PDF VERSION
 // ================================
 
-async function extractPdfVersion(pdfUrl){
-
-    try{
-
-        const pdf =
-            await pdfjsLib
-                .getDocument(pdfUrl)
-                .promise;
-
-        const page =
-            await pdf.getPage(1);
-
-        const content =
-            await page.getTextContent();
-
-        const text =
-            content.items
-                .map(i => i.str)
-                .join(" ");
-
-        const match =
-            text.match(
-                /Versi[oó]n\s*N[°º]?\s*:?\s*(\d+)/i
-            );
-
-        return match
-            ? match[1].padStart(2,"0")
-            : null;
-
-    }catch(err){
-
-        console.error(
-            "VERSION ERROR",
-            err
-        );
-
-        return null;
-    }
-}
-
 // ================================
 // 🔒 BLOQUEAR MENÚ CONTEXTUAL
 // ================================
@@ -3991,18 +3598,3 @@ window.app = {
     getSupabase() { return supabase; }
 };
 
-// ================================
-// 🛑 SILENCIAR ERRORES DE WORKER (GLOBAL)
-// ================================
-
-// Capturar errores de eventos
-window.addEventListener('error', function(event) {
-    const message = event.message || '';
-    if (message.includes('Worker was terminated') ||
-        message.includes('Worker was destroyed')) {
-        event.preventDefault();
-        event.stopPropagation();
-        console.debug('⏹️ Error de worker silenciado (cambio rápido)');
-        return;
-    }
-}, true);

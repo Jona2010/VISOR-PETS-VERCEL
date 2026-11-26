@@ -1,3 +1,7 @@
+import { readPdfBookmarks } from "./content-index.js";
+import * as pdfjsLib from "./vendor/pdfjs/pdf.mjs";
+import { releaseDocument } from "./document-state.js";
+
 export class PDFViewer {
 
     constructor({ container, viewer, onPageChange }) {
@@ -52,6 +56,8 @@ export class PDFViewer {
         this.totalSearchLocations = 0;
         this.searchQuery = "";
         this.searchReady = false;
+        this.hasExtractedText = false;
+        this.documentBookmarks = [];
 
         // Texto por página
         this.pageTextCache = new Map();
@@ -291,253 +297,93 @@ export class PDFViewer {
     // 📄 LOAD PDF
     // ================================
 
-    async load(
-        url,
-        documentType = "pets"
-    ) {
-
-        const loadId =
-            ++this._loadId;
-
-        this._isLoading =
-            true;
-
-
+    async load(url, documentType = "pets", { signal, onProgress, onFirstPage } = {}) {
+        const loadId = ++this._loadId;
+        const previousTask = this.loadingTask;
+        const previousDoc = this.pdfDoc;
+        this.loadingTask = null;
+        this._cleanup();
+        this._isLoading = true;
+        const current = () => loadId === this._loadId && !signal?.aborted;
+        const cancel = () => { if (loadId === this._loadId) this.destroy(); };
+        signal?.addEventListener("abort", cancel, { once: true });
         try {
-
-            // Cancelar una carga anterior.
-            if (this.loadingTask) {
-
-                try {
-
-                    await this.loadingTask.destroy();
-
-                }
-                catch (error) {
-
-                    console.warn(
-                        "Carga anterior cancelada:",
-                        error
-                    );
-
-                }
-
-                this.loadingTask =
-                    null;
-
-            }
-
-
-            // Limpiar documento anterior.
-            this._cleanup();
-
-
-            // =====================================
-            // TIPO DEL NUEVO DOCUMENTO
-            // =====================================
-
-            this.documentType =
-                documentType;
-
-
-            if (
-                loadId !==
-                this._loadId
-            ) {
-
-                return;
-
-            }
-
-            // Abrir el nuevo PDF.
-            const loadingTask = pdfjsLib.getDocument({
-                url,
-                withCredentials: false
+            await this._releasePromise;
+            if (previousTask) await previousTask.destroy();
+            else if (previousDoc) await releaseDocument(previousDoc);
+            if (!current()) return;
+            this.documentType = documentType;
+            const task = pdfjsLib.getDocument({
+                url, withCredentials: false, isEvalSupported: false,
+                cMapUrl: new URL("./vendor/pdfjs/cmaps/", import.meta.url).href, cMapPacked: true,
+                standardFontDataUrl: new URL("./vendor/pdfjs/standard_fonts/", import.meta.url).href,
+                wasmUrl: new URL("./vendor/pdfjs/wasm/", import.meta.url).href,
+                disableAutoFetch: true, disableStream: true,
             });
-
-            this.loadingTask = loadingTask;
-
-            const pdfDoc = await loadingTask.promise;
-
-            if (loadId !== this._loadId) {
-                return;
-            }
-
-            this.pdfDoc = pdfDoc;
+            this.loadingTask = task;
+            task.onProgress = progress => { if (current()) onProgress?.(progress); };
+            const doc = await task.promise;
+            if (!current()) { await releaseDocument(doc); return; }
+            this.pdfDoc = doc;
             this.loadingTask = null;
-
-            // =====================================
-            // PRIORIDAD 1: PRIMERA PÁGINA
-            // =====================================
-
+            const first = await doc.getPage(1);
+            if (!current()) return;
+            const width = first.getViewport({ scale: 1 }).width;
+            this.scale = Math.max(0.2, Math.min(1.5, (this.container.clientWidth - (window.innerWidth <= 900 ? 24 : 48)) / width));
+            this.prevScale = this.scale;
             this.currentPage = 1;
-
-            await this.createPage(1);
-
-            if (loadId !== this._loadId) return;
-
-            this.onPageChange?.(
-                1,
-                this.pdfDoc.numPages
-            );
-
-            // Mostrar la primera página antes
-            // de procesar todo el documento.
+            await this.createPage(1, loadId);
+            if (!current()) return;
+            this.onPageChange?.(1, doc.numPages);
             await this.renderVisiblePage(1);
-
-            if (loadId !== this._loadId) return;
-
-            // Dar una oportunidad al navegador
-            // para actualizar la pantalla.
-            await new Promise(resolve => {
-                requestAnimationFrame(() => {
-                    setTimeout(resolve, 0);
-                });
-            });
-
-            if (loadId !== this._loadId) return;
-
-            // =====================================
-            // PRIORIDAD 2: RESTO DE PÁGINAS
-            // =====================================
-
-            for (
-                let pageNum = 2;
-                pageNum <= this.pdfDoc.numPages;
-                pageNum++
-            ) {
-
-                if (loadId !== this._loadId) return;
-
-                await this.createPage(pageNum);
-
-            }
-
-            if (loadId !== this._loadId) return;
-
-            // =====================================
-            // PRIORIDAD 3: ÍNDICE DE TEXTO
-            // =====================================
-
-            await this.buildTextIndex();
-
-            if (loadId !== this._loadId) return;
-
-            // =====================================
-            // MOTOR EXCLUSIVO DE PETS
-            // =====================================
-
-            if (this.documentType === "pets") {
-
-                // ---------------------------------
-                // PROCEDIMIENTO
-                // ---------------------------------
-
-                this.extractProcedureBlock();
-
-                this.normalizeProcedureBlock();
-
-                this.detectProcedureType();
-
-                this.parseProcedureBlock();
-
-
-                // ---------------------------------
-                // DOCUMENT OUTLINE
-                // ---------------------------------
-
-                this.extractProcedureRange();
-
-                this.mergeFragmentsIntoLines();
-
-                this.detectHeadingStyles();
-
-                this.detectOutlineHeadings();
-
-                this.buildOutlineTree();
-
-                this.exportOutlineTasks();
-
-            }
-            else {
-
-                // =================================
-                // FDS / MANUALES
-                // No utilizan estructura PETS
-                // =================================
-
-                this.procedureBlock =
-                    null;
-
-                this.procedureType =
-                    null;
-
-                this.taskSteps =
-                    [];
-
-                this.taskTree =
-                    [];
-
-                this.outlineFragments =
-                    [];
-
-                this.outlineLines =
-                    [];
-
-                this.outline =
-                    [];
-
-                this.outlineTree =
-                    [];
-
-                this.outlineTaskSteps =
-                    [];
-
-                this.outlineIndex.clear();
-
-                this.outlineLocations.clear();
-
-            }
-
-
-            this.debugSearchIndex();
-
-            if (loadId !== this._loadId) return;
-
+            if (!current()) return;
             this.loadedAt = Date.now();
-
+            onFirstPage?.();
+            // Pintar la primera página antes de crear el índice completo.
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            for (let pageNum = 2; pageNum <= doc.numPages; pageNum++) {
+                if (!current()) return;
+                await this.createPage(pageNum, loadId);
+                if (pageNum % 6 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+            }
+            if (!current()) return;
+            await this.buildTextIndex(loadId);
+            if (!current()) return;
+            try { this.documentBookmarks = await readPdfBookmarks(doc); }
+            catch (error) {
+                if (!current()) return;
+                this.documentBookmarks = [];
+                console.warn("No se pudo leer el índice nativo; se usan los encabezados del PDF.", error);
+            }
+            if (!current()) return;
+            if (documentType === "pets") {
+                this.extractProcedureBlock();
+                this.normalizeProcedureBlock();
+                this.detectProcedureType();
+                this.parseProcedureBlock();
+                this.extractProcedureRange();
+                this.mergeFragmentsIntoLines();
+                this.detectHeadingStyles();
+                this.detectOutlineHeadings();
+                this.buildOutlineTree();
+                this.exportOutlineTasks();
+            }
         } catch (error) {
-
-            if (
-                error?.name === "AbortException" ||
-                error?.message?.includes("Worker was destroyed") ||
-                error?.message?.includes("Worker was terminated")
-            ) {
-                return;
-            }
-
-            console.error("❌ PDF LOAD ERROR:", error);
-
-            throw error;
-
+            if (current()) throw error;
         } finally {
-
-            if (loadId === this._loadId) {
-                this._isLoading = false;
-                this.loadingTask = null;
-            }
-
+            signal?.removeEventListener("abort", cancel);
+            if (loadId === this._loadId) this._isLoading = false;
         }
-
     }
 
-    // ================================
-    // 🏗️ CREATE PAGE PLACEHOLDER
-    // ================================
 
-    async createPage(pageNum) {
 
-        const page = await this.pdfDoc.getPage(pageNum);
+    async createPage(pageNum, loadId = this._loadId) {
+
+        const doc = this.pdfDoc;
+        if (!doc) return;
+        const page = await doc.getPage(pageNum);
+        if (loadId !== this._loadId || doc !== this.pdfDoc) return;
         const viewport = page.getViewport({
             scale: this.scale
         });
@@ -636,6 +482,7 @@ export class PDFViewer {
 
         watermark.dataset.page =
             pageNum;
+        watermark.setAttribute("aria-hidden", "true");
 
         // ===============================
         // URL DEL LOGO
@@ -1293,6 +1140,36 @@ export class PDFViewer {
         this._scrollEnd = setTimeout(() => {
             this._scrolling = false;
         }, 1200);
+    }
+
+    getHeadingPosition(entry) {
+        const data = this.pages[entry.page - 1];
+        if (!data) return null;
+        const viewport = data.page.getViewport({ scale: this.scale });
+        const y = entry.location
+            ? viewport.convertToViewportPoint(entry.location.x || 0, entry.location.y)[1] : 0;
+        return this.container.scrollTop + data.pageDiv.getBoundingClientRect().top
+            - this.container.getBoundingClientRect().top + y;
+    }
+
+    async scrollToHeading(entry) {
+        const doc = this.pdfDoc;
+        const loadId = this._loadId;
+        const navigation = this._headingNavigation = (this._headingNavigation || 0) + 1;
+        if (!doc || !this.pages[entry.page - 1]) return false;
+        await this.renderVisiblePage(entry.page);
+        if (doc !== this.pdfDoc || loadId !== this._loadId || navigation !== this._headingNavigation) return false;
+        const top = this.getHeadingPosition(entry);
+        if (top === null) return false;
+        this._scrolling = true;
+        clearTimeout(this._scrollEnd);
+        this.currentPage = entry.page;
+        this.onPageChange?.(entry.page, doc.numPages);
+        // El índice debe situar el título, también cuando comparte página con otro.
+        this.container.scrollTo({ top: Math.max(0, top - 16), behavior: "auto" });
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        if (loadId === this._loadId && navigation === this._headingNavigation) this._scrolling = false;
+        return true;
     }
 
     // ================================================
@@ -1994,7 +1871,10 @@ export class PDFViewer {
     // 📚 CONSTRUIR ÍNDICE DE TEXTO DEL PDF
     // ================================================
 
-    async buildTextIndex() {
+    async buildTextIndex(loadId = this._loadId) {
+        const doc = this.pdfDoc;
+        if (!doc) return;
+        this.hasExtractedText = false;
 
         if (!this.pdfDoc) return;
 
@@ -2012,14 +1892,17 @@ export class PDFViewer {
         this.searchLocations = [];
 
         this.searchReady = false;
+        this.hasExtractedText = false;
+        this.documentBookmarks = [];
 
         try {
 
-            for (let pageNumber = 1; pageNumber <= this.pdfDoc.numPages; pageNumber++) {
-
-                const page = await this.pdfDoc.getPage(pageNumber);
+            for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
+                if (loadId !== this._loadId || doc !== this.pdfDoc) return;
+                const page = await doc.getPage(pageNumber);
 
                 const textContent = await page.getTextContent();
+                if (loadId !== this._loadId || doc !== this.pdfDoc) return;
 
                 const fragments = [];
 
@@ -2068,6 +1951,9 @@ export class PDFViewer {
                     .replace(/\n\s+/g, "\n")
                     .trim();
 
+                if (pageText.length) this.hasExtractedText = true;
+                if (pageNumber % 4 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+                if (loadId !== this._loadId) return;
                 // Guardar en caché
                 this.pageTextCache.set(pageNumber, pageText);
 
@@ -2119,7 +2005,7 @@ export class PDFViewer {
 
             }
 
-            this.searchReady = true;
+            this.searchReady = this.hasExtractedText;
 
             /*console.log(
                 `✅ Índice creado (${this.searchIndex.length} páginas)`
@@ -2128,13 +2014,15 @@ export class PDFViewer {
         }
 
         catch(error){
-
+            if (loadId !== this._loadId) return;
             console.error(
                 "❌ Error creando índice del PDF",
                 error
             );
 
             this.searchReady = false;
+        this.hasExtractedText = false;
+        this.documentBookmarks = [];
 
         }
 
@@ -7365,73 +7253,22 @@ export class PDFViewer {
     // ================================
 
     destroy() {
-        // ✅ Cancelar una carga de PDF que aún esté en progreso
-        if (this.loadingTask) {
-            try {
-                this.loadingTask.destroy();
-            } catch (e) {
-                console.warn("No se pudo cancelar loadingTask", e);
-            }
-            this.loadingTask = null;
-        }
-
-        for (const task of this.renderTasks.values()) {
-            try {
-                task.cancel();
-            } catch {}
-        }
-
-        this.renderTasks.clear();
-
-        this.observer?.disconnect();
-        this.pageObserver?.disconnect();
-
-        this.viewer.innerHTML = "";
-
-        // ================================
-        // 🔎 SEARCH RESET
-        // ================================
-
-        this.searchIndex = [];
-        this.searchMatches = [];
-        this.currentMatch = -1;
-        this.activeSearchLocation = -1;
-
-        this.totalSearchLocations = 0;
-        this.searchQuery = "";
-        this.searchReady = false;
-        this.pageTextCache.clear();
-        this.textCoordinates.clear();
-
-        this.pageTextFragments.clear();
-        this.searchLocations = [];
-        this.highlightLayers.clear();
-        this.pages = [];
-        this.sections = {};
-        this.procedureBlock = null;
-        this.procedureType = null;
-        this.pdfDoc = null;
-        this.documentType =
-            "pets";
-        this.taskSteps = [];
-        this.taskMap.clear();
-        this.taskTree = [];
-        this.resetOutline();
-        this.loadedAt = null;
-        this.currentPage = 1;
-
-        this._scrolling = false;
-        this._zooming = false;
+        // Un identificador nunca se reutiliza; invalida también getPage/getTextContent pendientes.
+        ++this._loadId;
+        const task = this.loadingTask;
+        const doc = this.pdfDoc;
+        this.loadingTask = null;
+        this._cleanup();
         this._isLoading = false;
-        this._loadId = 0;
-
-        clearTimeout(this.searchDebounce);
-        clearTimeout(this._scrollEnd);
-        clearTimeout(this.zoomTimeout);
-
-        this.initializeObserver();
-        this.initializePageObserver();
+        const previousRelease = this._releasePromise;
+        this._releasePromise = Promise.resolve(previousRelease).then(async () => {
+            if (task) await task.destroy();
+            else if (doc) await releaseDocument(doc);
+        }).catch(error => console.warn("No se pudo liberar el PDF anterior:", error));
+        return this._releasePromise;
     }
+
+
 
     // ================================
     // 🧹 CLEANUP (para recargar sin romper el worker)
@@ -7461,6 +7298,8 @@ export class PDFViewer {
         this.totalSearchLocations = 0;
         this.searchQuery = "";
         this.searchReady = false;
+        this.hasExtractedText = false;
+        this.documentBookmarks = [];
         this.pageTextCache.clear();
         this.textCoordinates.clear();
         this.pageTextFragments.clear();

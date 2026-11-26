@@ -7,7 +7,7 @@
 
     <meta
         name="viewport"
-        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+        content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     >
 
     <meta name="theme-color" content="#ffffff">
@@ -28,7 +28,7 @@
     >
 
     <!-- Fallback PNG -->
-    <link rel="icon" type="image/png" href="favicon.png">
+
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -41,8 +41,10 @@
 
     <!-- Estilos del visor -->
     <link rel="stylesheet" href="visor.css">
+    <link rel="stylesheet" href="responsive.css">
+    <link rel="stylesheet" href="welcome-orbit.css?v=22">
 
-    <title>PETS — Visor de Procedimientos</title>
+    <title>INTELLIALL — Biblioteca documental</title>
 
 </head>
 
@@ -56,6 +58,11 @@
         <div id="initialSplash" class="initial-splash">
             <div class="initial-splash-content">
                 <div class="initial-splash-logo">
+                    <div class="welcome-orbit" aria-hidden="true">
+                        <span class="welcome-sheet"></span>
+                        <span class="welcome-sheet"></span>
+                        <span class="welcome-sheet"></span>
+                    </div>
                     <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
                         <rect x="2" y="2" width="20" height="20" rx="5" fill="#00a88f"/>
                         <rect x="26" y="2" width="20" height="20" rx="5" fill="#00a88f" opacity="0.5"/>
@@ -65,11 +72,6 @@
                 </div>
                 <h1>PETS</h1>
                 <p>Procedimientos de Trabajo</p>
-                <div class="initial-splash-loader">
-                    <span class="splash-dot"></span>
-                    <span class="splash-dot"></span>
-                    <span class="splash-dot"></span>
-                </div>
                 <span class="initial-splash-version">v3.0</span>
             </div>
         </div>
@@ -128,7 +130,7 @@
         <!-- ===========================
              SIDEBAR
         ============================ -->
-        <aside id="sidebar" role="navigation" aria-label="Lista de PETs">
+        <aside id="sidebar" role="navigation" aria-label="Biblioteca documental">
 
             <!-- Header -->
             <div id="sidebarHeader">
@@ -334,6 +336,7 @@
                             </svg>
 
                             <span>Solicitar PETS</span>
+                            <b id="requestDraftBadge" class="request-draft-badge" hidden></b>
 
                         </button>
 
@@ -449,6 +452,7 @@
                 ÁREA
             ======================================= -->
 
+            <div id="requestFilterBar">
             <div id="requestAreaContainer">
 
                 <label
@@ -505,23 +509,7 @@
 
                 </div>
 
-                <label
-                    class="request-select-all"
-                >
 
-                    <input
-                        id="requestSelectAll"
-                        type="checkbox"
-                        aria-label="Seleccionar todos los procedimientos"
-                    >
-
-                    <span>
-
-                        Seleccionar todos
-
-                    </span>
-
-                </label>
 
             </div>
 
@@ -529,6 +517,8 @@
                 CANTIDAD GENERAL DE JUEGOS
             ======================================= -->
 
+            </div>
+            <details id="requestQuantityOptions"><summary>Ajustar cantidades</summary>
             <div id="requestQuantityGeneral">
 
                 <label for="requestGeneralQuantity">
@@ -558,27 +548,34 @@
 
             </div>
 
-            <!-- Contador -->
+            </details>
+            <div id="requestSelectionBar">
+                <label
+                    class="request-select-all"
+                >
 
-            <div
-                id="requestCounter"
-                aria-live="polite"
-            >
-                0 documentos seleccionados
-            </div>
+                    <input
+                        id="requestSelectAll"
+                        type="checkbox"
+                        aria-label="Seleccionar todos los procedimientos"
+                    >
 
-            <div
-                id="requestGamesCounter"
-                aria-live="polite"
-            >
-                Total de juegos: 0
+                    <span>
+
+                        Seleccionar todos
+
+                    </span>
+
+                </label>
+                <div id="requestTotals">
+                    <div id="requestCounter" aria-live="polite">0 documentos seleccionados</div>
+                    <div id="requestGamesCounter" aria-live="polite">Total de juegos: 0</div>
+                </div>
+                <button id="requestPreviewBtn" type="button" disabled>Ver mensaje</button>
             </div>
 
             <!-- Lista -->
-
-            <div
-
-                id="requestPetsList"
+            <div id="requestPetsList"
 
                 role="list">
 
@@ -622,13 +619,26 @@
                     
                     title="Copiar solicitud">
 
-                    Copiar para WhatsApp
+                    Copiar mensaje
 
                 </button>
-
+                <button id="openRequestGroupBtn" type="button" class="secondary" disabled>Copiar y abrir grupo</button>
+                <a id="requestGroupFallback" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir grupo</a>
+                <p id="requestDeliveryNote">Pega el mensaje y confirma el envío en el grupo.</p>
             </div>
-
         </div>
+
+        <dialog id="requestPreviewDialog" aria-labelledby="requestPreviewTitle">
+            <div class="request-preview-heading">
+                <h2 id="requestPreviewTitle">Mensaje de la solicitud</h2>
+                <button id="closeRequestPreview" type="button" aria-label="Cerrar vista previa">✕</button>
+            </div>
+            <p>Revisa el mensaje antes de copiarlo y compartirlo.</p>
+            <div id="requestPreviewDetails" hidden>
+                <textarea id="requestMessagePreview" aria-label="Vista previa del mensaje" readonly rows="12"></textarea>
+            </div>
+            <form method="dialog"><button type="submit">Volver a la selección</button></form>
+        </dialog>
 
         <!-- ===========================
              ÁREA PRINCIPAL
@@ -639,7 +649,7 @@
             <div id="topBar">
                 <button
                     id="mobileMenuBtn"
-                    aria-label="Abrir menú de PETs"
+                    aria-label="Abrir biblioteca documental"
                     aria-expanded="false"
                     aria-controls="sidebar"
                 >
@@ -651,7 +661,10 @@
                 <div id="topBarTitle">
                     <span id="topBarPetName">Selecciona un PETS</span>
                     <span id="topBarArea"></span>
+                    <span id="indexStatus" role="status" aria-live="polite"></span>
                 </div>
+                <span id="documentState" class="document-state" hidden></span>
+                <button id="documentInfoBtn" type="button" hidden title="Revisión e historial" aria-label="Ver revisión e historial">Revisión</button>
             </div>
 
             <!-- Toolbar flotante -->
@@ -735,8 +748,8 @@
                 <button
                     id="searchPdfBtn"
                     type="button"
-                    title="Buscar dentro del PET"
-                    aria-label="Buscar dentro del PET"
+                    title="Buscar dentro del documento"
+                    aria-label="Buscar dentro del documento"
                     disabled
                 >
 
@@ -769,8 +782,8 @@
                 <button
                     id="explorerBtn"
                     type="button"
-                    title="Explorar PETS"
-                    aria-label="Explorar PETS">
+                    title="Ver índice del documento"
+                    aria-label="Ver índice del documento">
 
                     <svg
                         width="18"
@@ -809,7 +822,7 @@
 
                     <span>
 
-                        Explorar PETS
+                        Índice
 
                     </span>
 
@@ -1083,7 +1096,7 @@
                             </strong>
 
                             <span>
-                                Accede a los procedimientos autorizados.
+                                Consulta los documentos disponibles.
                             </span>
 
                         </div>
@@ -1126,7 +1139,7 @@
                             </strong>
 
                             <span>
-                                Procedimientos actualizados y verificados.
+                                Consulta la revisión y el estado documental.
                             </span>
 
                         </div>
@@ -1183,7 +1196,7 @@
                             </strong>
 
                             <span>
-                                Explora por áreas o busca tu PETS.
+                                Explora por áreas, categorías o nombre.
                             </span>
 
                         </div>
@@ -1235,8 +1248,7 @@
 
                             <strong>Tip:</strong>
 
-                            Usa el buscador o selecciona un área para encontrar
-                            el procedimiento que necesitas.
+                            Usa el buscador o selecciona un área o categoría para encontrar tu documento.
 
                         </div>
 
@@ -1314,7 +1326,9 @@
 
                 <aside
                     id="explorerPanel"
-                    role="complementary"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="explorerTitle"
                     hidden
                     aria-hidden="true">
 
@@ -1324,15 +1338,11 @@
 
                             <span class="explorer-label">
 
-                                Explorar PETS
+                                Índice
 
                             </span>
 
-                            <h3>
-
-                                PETS
-
-                            </h3>
+                            <h3 id="explorerTitle">Contenido del documento</h3>
 
                             <p id="explorerSubtitle">
 
@@ -1366,6 +1376,10 @@
 
                     </div>
 
+                    <div class="content-tabs" role="tablist" aria-label="Contenido y versiones">
+                        <button id="contentIndexTab" role="tab" aria-selected="true" aria-controls="stepsView" class="active" type="button">Índice</button>
+                        <button id="contentVersionsTab" role="tab" aria-selected="false" aria-controls="indexVersionsView" tabindex="-1" type="button">Versiones</button>
+                    </div>
                     <div id="explorerCounter">
 
                         <span id="stepsCount">
@@ -1381,7 +1395,7 @@
                         VISTA PASOS
                     =========================== -->
 
-                    <div id="stepsView">
+                    <div id="stepsView" role="tabpanel" aria-labelledby="contentIndexTab">
 
                         <div id="explorerEmpty">
 
@@ -1402,9 +1416,8 @@
                         </div>
 
                     </div>
-
+                    <div id="indexVersionsView" role="tabpanel" aria-labelledby="contentVersionsTab" hidden></div>
                 </div>
-
                 </aside>
 
                 <!-- ========================================================= -->
@@ -1432,7 +1445,7 @@
                         <div>
 
                             <span class="search-panel-label">
-                                BUSCAR EN PETS
+                                BUSCAR EN DOCUMENTO
                             </span>
 
                             <h3>
@@ -1486,7 +1499,7 @@
                                     autocorrect="off"
                                     autocapitalize="off"
                                     spellcheck="false"
-                                    aria-label="Buscar dentro del PETS"
+                                    aria-label="Buscar dentro del documento"
                                 >
 
                                 <button
@@ -1601,36 +1614,12 @@
      PDF.js
     ======================================= -->
 
-    <script src="pdf.min.js"></script>
-
-    <script>
-        /*
-        * PDF.js
-        *
-        * IMPORTANTE:
-        * pdf.min.js y pdf.worker.min.js deben
-        * pertenecer a la misma versión de PDF.js.
-        */
-
-        if (typeof pdfjsLib !== 'undefined') {
-
-            pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
-
-            console.log('✅ PDF.js cargado correctamente');
-
-        } else {
-
-            console.error(
-                '❌ PDF.js no pudo cargarse: pdfjsLib no está disponible.'
-            );
-
-        }
-    </script>
-
-    <!-- =======================================
-        APLICACIÓN PETS
-    ======================================= -->
-
+    <dialog id="documentInfoDialog" aria-labelledby="documentInfoTitle">
+        <div class="document-info-heading"><h2 id="documentInfoTitle">Control documental</h2>
+        <button id="closeDocumentInfo" type="button" aria-label="Cerrar control documental">✕</button></div>
+        <div id="documentInfoContent"></div>
+    </dialog>
+    <script src="vendor/supabase/supabase.js"></script>
     <script type="module" src="visor.js"></script>
 
     </body>

@@ -1,0 +1,77 @@
+/* Bienvenida elegida: documentos en órbita que se integran en PETS. */
+#initialSplash .initial-splash-content {
+    position: relative;
+    max-width: calc(100vw - 32px);
+    padding-top: 64px;
+    padding-bottom: 48px;
+}
+#initialSplash .initial-splash-logo {
+    position: relative;
+    width: 58px;
+    height: 58px;
+}
+#initialSplash .initial-splash-logo svg {
+    position: relative;
+    z-index: 1;
+    width: 58px;
+    height: 58px;
+}
+#initialSplash .welcome-orbit {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+#initialSplash .welcome-sheet {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 28px;
+    height: 36px;
+    box-sizing: border-box;
+    border: 1px solid #7cbfb9;
+    border-radius: 4px;
+    background: #f3fbf9;
+    opacity: 0;
+}
+#initialSplash .welcome-sheet::after {
+    content: "";
+    position: absolute;
+    inset: 9px 5px;
+    background: repeating-linear-gradient(to bottom, #00a88f 0 2px, transparent 2px 6px);
+}
+#initialSplash .welcome-sheet:nth-child(1) { --orbit-x: -85px; --orbit-y: -32px; }
+#initialSplash .welcome-sheet:nth-child(2) { --orbit-x: 92px; --orbit-y: -8px; }
+#initialSplash .welcome-sheet:nth-child(3) { --orbit-x: 18px; --orbit-y: 70px; }
+#initialSplash.welcome-playing .welcome-orbit { animation: welcome-rotate 2.8s ease-in-out both; }
+#initialSplash.welcome-playing .welcome-sheet { animation: welcome-integrate 3s ease-in-out both; }
+#initialSplash.welcome-playing .initial-splash-logo svg { animation: welcome-logo 3s ease-in-out both; }
+#initialSplash.welcome-playing h1 { animation: welcome-text .6s .35s both; }
+#initialSplash.welcome-playing .initial-splash-content > p { animation: welcome-text .6s 2.7s both; }
+#initialSplash.welcome-playing .initial-splash-version { animation: welcome-text .5s 3s both; }
+@keyframes welcome-rotate {
+    from { transform: rotate(-100deg); }
+    to { transform: rotate(200deg); }
+}
+@keyframes welcome-integrate {
+    0% { opacity: 0; transform: translate(var(--orbit-x), var(--orbit-y)) scale(.5); }
+    15%, 65% { opacity: 1; transform: translate(var(--orbit-x), var(--orbit-y)); }
+    100% { opacity: 0; transform: translate(12px, 12px) scale(.2); }
+}
+@keyframes welcome-logo {
+    0% { transform: scale(.85); }
+    65% { transform: scale(1); }
+    80% { transform: scale(1.12); }
+    100% { transform: none; }
+}
+@keyframes welcome-text {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* Duraciones propias de la bienvenida para mantener visible la propuesta elegida. */
+#initialSplash.welcome-playing .welcome-orbit { animation-duration: 2.8s !important; }
+#initialSplash.welcome-playing .welcome-sheet { animation-duration: 3s !important; }
+#initialSplash.welcome-playing .initial-splash-logo svg { animation-duration: 3s !important; }
+#initialSplash.welcome-playing h1 { animation-duration: .6s !important; }
+#initialSplash.welcome-playing .initial-splash-content > p { animation-duration: .6s !important; }
+#initialSplash.welcome-playing .initial-splash-version { animation-duration: .5s !important; }
