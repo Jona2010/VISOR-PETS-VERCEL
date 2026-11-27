@@ -885,6 +885,49 @@ export class SolicitudesManager {
        25. GENERAR MENSAJE POR BIBLIOTECA
     ===================================================== */
 
+    generarTextoPETS(documentos) {
+        const grupos = new Map();
+        for (const documento of documentos) {
+            const area = documento.categoria || documento.area || documento.requestArea || "Sin área";
+            if (!grupos.has(area)) grupos.set(area, []);
+            grupos.get(area).push(documento);
+        }
+
+        const areas = this.ordenarCategorias([...grupos.keys()], "pets");
+        const lines = ["📋 SOLICITUD DE PETS", ""];
+        const resumen = [];
+        let totalJuegos = 0;
+        const cantidadTexto = (cantidad, singular, plural) => `${cantidad} ${cantidad === 1 ? singular : plural}`;
+
+        for (const area of areas) {
+            const elementos = this.ordenarDocumentos(grupos.get(area), "pets");
+            lines.push(`${area === "ANDAMIOS" ? "🏗️" : "🏢"} ÁREA: ${area}`, "");
+            let juegosArea = 0;
+            for (const documento of elementos) {
+                const version = this.obtenerVersion(documento);
+                const cantidad = cantidadTexto(documento.cantidad, "juego", "juegos");
+                lines.push(
+                    `• ${this.obtenerCodigoPET(documento)}${version ? ` · V${version}` : ""} · ${cantidad}`,
+                    this.obtenerTituloPET(documento),
+                    ""
+                );
+                juegosArea += documento.cantidad;
+            }
+            resumen.push(`${area}: ${cantidadTexto(elementos.length, "procedimiento", "procedimientos")} · ${cantidadTexto(juegosArea, "juego", "juegos")}`);
+            totalJuegos += juegosArea;
+        }
+
+        lines.push(
+            "📦 RESUMEN",
+            ...resumen,
+            "",
+            "📌 TOTAL GENERAL",
+            `${cantidadTexto(documentos.length, "procedimiento", "procedimientos")} · ${cantidadTexto(totalJuegos, "juego", "juegos")}`,
+            ""
+        );
+        return lines.join("\n");
+    }
+
     generarTexto(tipo = this.bibliotecaActual) {
 
         this.validarTipo(tipo);
@@ -900,6 +943,8 @@ export class SolicitudesManager {
 
         }
 
+
+        if (tipo === "pets") return this.generarTextoPETS(documentos);
 
         const configuracion =
             TIPOS_DOCUMENTO[tipo];
@@ -986,45 +1031,7 @@ export class SolicitudesManager {
             elementos.forEach(documento => {
 
 
-                /* ---------------------------------
-                   PETS
-                --------------------------------- */
-
-                if (tipo === "pets") {
-
-                    const codigo =
-                        this.obtenerCodigoPET(documento);
-
-
-                    const version =
-                        this.obtenerVersion(documento);
-
-
-                    const titulo =
-                        this.obtenerTituloPET(documento);
-
-
-                    lines.push(
-
-                        `📄 ${codigo}${version ? ` · VER. ${version}` : ""}`
-
-                    );
-
-
-                    lines.push(
-
-                        `   ${titulo}`
-
-                    );
-
-                }
-
-
-                /* ---------------------------------
-                   FDS
-                --------------------------------- */
-
-                else if (tipo === "fds") {
+                if (tipo === "fds") {
 
                     // Identificador de la ficha.
                     const codigo = String(

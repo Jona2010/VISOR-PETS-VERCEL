@@ -1,3 +1,4 @@
+import { extractChangeControl } from "./change-control.js?v=47";
 // El índice conserva los títulos y páginas reales; no agrega secciones ficticias.
 const normalize = title => String(title).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
@@ -96,4 +97,23 @@ export function activeHeadingId(positions, scrollTop, selectedId = null, offset 
     const lastTop = eligible.at(-1).top;
     const tied = eligible.filter(item => Math.abs(item.top - lastTop) < 1);
     return tied.find(item => item.id === selectedId)?.id || tied[0].id;
+}
+
+// Complete an inferred index or an incomplete set of PDF bookmarks from a real heading.
+// A parsed table is not required: the section can still be opened and read in the PDF.
+export function includeChangeControl(entries, fragmentsByPage = new Map()) {
+    const destination = extractChangeControl(fragmentsByPage).destinations.find(item => item.title);
+    if (!destination) return entries;
+    const matchesTitle = entry => /control\s+de\s+cambios/i.test(normalize(entry.title));
+    const existing = entries.find(matchesTitle);
+    const number = destination.title.match(/^\s*(\d+)\s*[.)]/)?.[1];
+    const entry = {
+        ...existing,
+        id: existing?.id || 'toc-change-control',
+        title: number ? `${number}. CONTROL DE CAMBIOS` : 'CONTROL DE CAMBIOS',
+        level: 1, page: destination.page, location: destination.location,
+        code: number, order: existing?.order ?? entries.length
+    };
+    return [...entries.filter(item => !matchesTitle(item)), entry].sort((a,b) =>
+        a.page - b.page || (a.location && b.location ? b.location.y - a.location.y : a.order - b.order));
 }

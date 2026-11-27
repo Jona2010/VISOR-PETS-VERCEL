@@ -1,0 +1,49 @@
+/* Carga del PDF: movimiento decorativo; el progreso depende de bytes reales. */
+#pdfDownloadLoader .pdf-download-overlay { background: #f3f7f9f2; backdrop-filter: blur(6px); overflow: auto; }
+#pdfDownloadLoader .pdf-download-card { box-sizing: border-box; width: min(560px, calc(100% - 32px)); max-width: 560px; max-height: calc(100% - 24px); padding: 24px 28px; border-radius: 22px; background: #fff; box-shadow: 0 18px 48px #142a421a; overflow: auto; }
+#pdfDownloadLoader .pdf-download-card::before { height: 3px; background: linear-gradient(90deg,#008c79,#49d2bc); }
+#pdfDownloadLoader .pdf-orbit-meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: #62758d; font-size: 11px; font-weight: 600; letter-spacing: .06em; }
+#pdfDownloadLoader .pdf-download-area { margin: 0; padding: 5px 12px; max-width: 75%; width: auto; white-space: normal; overflow-wrap: anywhere; font-size: 12px; background: #e4f6f1; color: #007d6c; }
+#pdfDownloadLoader .pdf-download-title { display: block; max-height: none; margin: 0 0 10px; color: #1b2e50; font-size: 18px; font-weight: 600; line-height: 1.45; text-align: center; white-space: normal; overflow: visible; overflow-wrap: anywhere; -webkit-line-clamp: unset; }
+#pdfDownloadLoader .pdf-download-pet-code { margin: 0 0 8px; font-size: 12px; text-align: center; color: #008d78; }
+#pdfDownloadLoader .pdf-download-pet-title { margin: 0 0 20px; text-align: center; color: #62758d; font-size: 13px; line-height: 1.5; }
+#pdfDownloadLoader .pdf-download-progress { display: flex; flex-direction: row; align-items: center; gap: 12px; margin: 0; }
+#pdfDownloadLoader .pdf-download-bar { flex: 1; min-width: 0; height: 6px; background: #edf3f1; }
+#pdfDownloadLoader .pdf-download-fill { height: 100%; background: #00a88f; transition: width .2s linear; }
+#pdfDownloadLoader .pdf-download-fill::after { display: none; }
+#pdfDownloadLoader .pdf-download-percentage { flex: 0 0 auto; min-width: 34px; font-size: 13px; line-height: 1.4; color: #008571; text-align: right; font-variant-numeric: tabular-nums; }
+#pdfDownloadLoader .pdf-download-info { margin: 12px 0 0; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; color: #6b7d93; font-size: 12px; }
+#pdfDownloadLoader .pdf-download-size, #pdfDownloadLoader .pdf-download-speed { font-size: 12px; }
+#pdfDownloadLoader .pdf-orbit-scene { position: relative; width: 270px; max-width: 100%; height: 210px; margin: 0 auto; }
+#pdfDownloadLoader .pdf-orbit-guide { position: absolute; left: calc(50% - 107px); top: 43px; width: 214px; height: 123px; border: 1px solid #e2eeea; border-radius: 50%; transform: rotate(-18deg); }
+#pdfDownloadLoader .pdf-orbit-glow { position: absolute; width: 190px; height: 170px; left: calc(50% - 95px); top: 20px; background: radial-gradient(circle,#e2f6f0,transparent 72%); }
+#pdfDownloadLoader .pdf-orbit-main { position: absolute; left: calc(50% - 36px); top: 52px; z-index: 3; width: 72px; height: 96px; padding: 25px 13px 10px; background: #fff; border: 1.5px solid #9bc9bf; border-radius: 8px 16px 8px 8px; box-shadow: 0 8px 17px #126b5b12; box-sizing: border-box; }
+#pdfDownloadLoader .pdf-orbit-main::after, #pdfDownloadLoader .pdf-orbit-page::after { content: ''; position: absolute; top: -1px; right: -1px; width: 15px; height: 15px; background: #e8f5f1; border-left: 1px solid #badad1; border-bottom: 1px solid #badad1; border-radius: 0 13px 0 4px; }
+#pdfDownloadLoader .pdf-orbit-brand { display: grid; grid-template-columns: repeat(2,6px); gap: 2px; margin-bottom: 10px; }
+#pdfDownloadLoader .pdf-orbit-brand i { width: 6px; height: 6px; border-radius: 2px; background: #00a88f; }
+#pdfDownloadLoader .pdf-orbit-brand i:nth-child(2), #pdfDownloadLoader .pdf-orbit-brand i:nth-child(3) { opacity: .5; }
+#pdfDownloadLoader .pdf-orbit-brand i:last-child { opacity: .25; }
+#pdfDownloadLoader .pdf-orbit-main b, #pdfDownloadLoader .pdf-orbit-page b { display: block; height: 3px; border-radius: 2px; background: #cfe2dc; margin-bottom: 6px; }
+#pdfDownloadLoader .pdf-orbit-main b:last-of-type, #pdfDownloadLoader .pdf-orbit-page b:last-of-type { width: 65%; }
+#pdfDownloadLoader .pdf-orbit-main > span { display: block; color: #008b77; font-size: 10px; font-weight: 600; position: absolute; bottom: 13px; left: 13px; }
+#pdfDownloadLoader .pdf-orbiting { position: absolute; left: calc(50% - 20px); top: 76px; z-index: 4; animation: pdf-document-orbit 5.4s linear infinite; }
+#pdfDownloadLoader .pdf-orbit-two { animation-delay: -1.8s; }
+#pdfDownloadLoader .pdf-orbit-three { animation-delay: -3.6s; }
+#pdfDownloadLoader .pdf-orbit-page { box-sizing: border-box; width: 40px; height: 55px; padding: 19px 8px 5px; position: relative; border: 1px solid #a6cfc5; border-radius: 6px 12px 6px 6px; background: #fff; box-shadow: 0 5px 12px #0b5d4b12; }
+#pdfDownloadLoader .pdf-orbit-page b { height: 2px; margin-bottom: 5px; }
+#pdfDownloadLoader .pdf-orbit-page::after { width: 10px; height: 10px; }
+#pdfDownloadLoader:is([data-state="connecting"],[data-state="indeterminate"]) .pdf-download-fill { width: 32% !important; animation: pdf-document-track 2.8s ease-in-out infinite; }
+@keyframes pdf-document-orbit { 0% { transform: translate(96px,0) rotate(18deg) scale(.92); } 25% { transform: translate(0,58px) rotate(-6deg) scale(1.08); } 50% { transform: translate(-96px,0) rotate(-18deg) scale(.92); } 75% { transform: translate(0,-58px) rotate(6deg) scale(.75); } 100% { transform: translate(96px,0) rotate(18deg) scale(.92); } }
+@keyframes pdf-document-track { from { transform: translateX(-110%); } to { transform: translateX(430%); } }
+@media (max-width:600px), (max-height:650px) {
+  #pdfDownloadLoader .pdf-download-card { padding: 18px 20px; width: calc(100% - 24px); border-radius: 18px; }
+  #pdfDownloadLoader .pdf-orbit-scene { height: 205px; }
+  #pdfDownloadLoader .pdf-download-title { font-size: 15px; }
+  #pdfDownloadLoader .pdf-download-pet-title { margin-bottom: 14px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #pdfDownloadLoader .pdf-orbiting { animation: pdf-document-orbit 12s linear infinite !important; }
+  #pdfDownloadLoader .pdf-orbit-two { animation-delay: -4s !important; }
+  #pdfDownloadLoader .pdf-orbit-three { animation-delay: -8s !important; }
+  #pdfDownloadLoader .pdf-download-fill { animation: none !important; }
+}

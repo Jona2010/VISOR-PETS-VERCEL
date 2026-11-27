@@ -1,0 +1,41 @@
+/* Shared PDF search for PETS, FDS and manuals. */
+#searchPanel { width: 380px; max-width: 100vw; box-shadow: -8px 0 28px #19354c14; }
+#searchPanelHeader { padding: 18px 20px 14px; gap: 12px; flex-shrink: 0; }
+#searchPanelHeader h3 { font-size: 19px; line-height: 1.3; margin: 4px 0 0; }
+#searchView { flex: 1; min-height: 0; overflow: hidden; padding: 14px 16px 0; }
+#searchPanel .pdf-search-panel { gap: 10px; min-height: 0; height: 100%; box-sizing: border-box; }
+#searchPanel .pdf-search-header { display: grid; grid-template-columns: minmax(0,1fr) 36px; gap: 4px; position: relative; padding: 0; }
+#pdfSearchInput { min-width: 0; width: 100%; height: 46px; font-size: 16px; padding: 0 12px; border-radius: 10px; }
+#pdfSearchClear { width: 36px; height: 44px; }
+#searchPanel .pdf-search-navigation { grid-column: 1 / -1; flex-direction: row; justify-content: flex-end; gap: 8px; }
+#pdfSearchPrev, #pdfSearchNext { width: 44px; height: 38px; background: #f2f6f7; border: 1px solid #e0e7ec; font-size: 14px; }
+#searchPanel button:disabled { opacity: .4; cursor: default; }
+.pdf-search-options { position: relative; z-index: 6; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); min-height: 28px; margin-top: -48px; margin-right: 108px; }
+.pdf-search-options input { accent-color: var(--accent); width: 18px; height: 18px; flex-shrink: 0; }
+#pdfSearchInfo { padding: 4px 0; font-size: 12px; line-height: 1.6; }
+#searchPanel .pdf-search-results { min-height: 0; padding: 2px 2px 20px; overscroll-behavior: contain; }
+#searchPanel .pdf-search-empty { min-height: 100px; padding: 22px 16px; font-size: 14px; border: 0; background: #f5f8fa; border-radius: 12px; }
+#searchPanel .pdf-search-card { padding: 14px; border-radius: 12px; animation: none; opacity: 1; text-align: left; }
+#searchPanel .pdf-search-card-top { gap: 8px; }
+#searchPanel .pdf-search-context { font-size: 13px; overflow-wrap: anywhere; }
+#searchPanel .pdf-search-badge { display: none; }
+#searchPanel .pdf-search-snippet { font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+#searchPanel mark { background: #fff09a; color: #243047; border-radius: 2px; }
+@media (min-width: 901px) {
+    body.pdf-search-open #viewerArea { margin-right: 380px; }
+    body.pdf-search-open #searchOverlay { display: none !important; }
+    body.pdf-search-open #viewerContainer { padding-left: 20px; padding-right: 20px; }
+    body.pdf-search-open #toolbar { max-width: calc(100% - 24px); flex-wrap: wrap; justify-content: center; gap: 4px; }
+}
+@media (max-width: 900px) {
+    #searchPanel { top: auto; bottom: 0; width: 100%; max-width: none; height: min(68dvh, 620px); border-radius: 20px 20px 0 0; transform: translateY(100%); transition: transform .22s ease; padding-bottom: env(safe-area-inset-bottom); }
+    #searchPanel:not([hidden]) { transform: translateY(0); }
+    #searchPanelHeader { padding: 14px 18px 12px; }
+    #searchPanelHeader h3 { font-size: 18px; }
+    #searchPanelHeader .search-panel-label { display: none; }
+    #searchView { padding: 12px 16px 0; }
+    #searchOverlay { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #searchPanel { transition: none; }
+}

@@ -297,6 +297,54 @@
             "marca": "INGCO",
             "modelo": "HLL305205",
             "archivo": "INSTRUMENTOS DE MEDICION Y NIVELACION/Nivel laser autonivelante(Linea Verde)-INECO-HLL305205.pdf"
+        },
+        {
+            "id": "MAN-038",
+            "nombre": "Llave de impacto inalámbrica Makita DTW300 / DTW301 / DTW302 y variantes XV",
+            "categoria": "Atornilladores y herramientas de impacto",
+            "marca": "Makita",
+            "modelo": "DTW300 / DTW300XV / DTW301 / DTW301XV / DTW302 / DTW302XV",
+            "archivo": "ATORNILLADORES Y HERRAMIENTAS DE IMPACTO/LLAVE DE IMPACTO INALAMBRICA DTW300-302XV.pdf"
+        },
+        {
+            "id": "MAN-039",
+            "nombre": "Taladro angular Makita DA4000LR",
+            "categoria": "Taladros y rotomartillos",
+            "marca": "Makita",
+            "modelo": "DA4000LR",
+            "archivo": "TALADROS Y ROTOMARTILLOS/Makita TALADRO DA4000LR Drill-Driver.pdf"
+        },
+        {
+            "id": "MAN-040",
+            "nombre": "Rotomartillos DeWalt D25113 / D25114 / D25213 / D25313",
+            "categoria": "Taladros y rotomartillos",
+            "marca": "DeWalt",
+            "modelo": "D25113 / D25114 / D25213 / D25313",
+            "archivo": "TALADROS Y ROTOMARTILLOS/Manual de usuario DeWalt D25113.pdf"
+        },
+        {
+            "id": "MAN-041",
+            "nombre": "Rotomartillos DeWalt D25133 / D25260 / D25134",
+            "categoria": "Taladros y rotomartillos",
+            "marca": "DeWalt",
+            "modelo": "D25133 / D25260 / D25134",
+            "archivo": "TALADROS Y ROTOMARTILLOS/Manual ROTOMARTILLO DEWALD_D25133-D25260-D25134.pdf"
+        },
+        {
+            "id": "MAN-042",
+            "nombre": "Analizador de baterías Fluke BT521",
+            "categoria": "Instrumentos de medición y nivelación",
+            "marca": "Fluke",
+            "modelo": "BT521",
+            "archivo": "INSTRUMENTOS DE MEDICION Y NIVELACION/MEDIDOR DE BATERIAS FLUKE BT521.pdf"
+        },
+        {
+            "id": "MAN-043",
+            "nombre": "Taladro percutor atornillador Makita DHP489",
+            "categoria": "Taladros y rotomartillos",
+            "marca": "Makita",
+            "modelo": "DHP489",
+            "archivo": "TALADROS Y ROTOMARTILLOS/TALADRO ATORNILLADOR-MAKITA-dhp489.pdf"
         }
     ]
 }

@@ -16,7 +16,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <meta name="apple-mobile-web-app-title" content="PETS Visor">
+    <meta name="apple-mobile-web-app-title" content="Centro Documental">
 
     <meta name="referrer" content="no-referrer">
 
@@ -41,10 +41,12 @@
 
     <!-- Estilos del visor -->
     <link rel="stylesheet" href="visor.css">
-    <link rel="stylesheet" href="responsive.css">
+    <link rel="stylesheet" href="responsive.css?v=44">
+    <link rel="stylesheet" href="pdf-search.css?v=45">
+    <link rel="stylesheet" href="pdf-download-orbit.css?v=43">
     <link rel="stylesheet" href="welcome-orbit.css?v=22">
 
-    <title>INTELLIALL — Biblioteca documental</title>
+    <title>Centro Documental | PETS, FDS y Manuales</title>
 
 </head>
 
@@ -664,7 +666,7 @@
                     <span id="indexStatus" role="status" aria-live="polite"></span>
                 </div>
                 <span id="documentState" class="document-state" hidden></span>
-                <button id="documentInfoBtn" type="button" hidden title="Revisión e historial" aria-label="Ver revisión e historial">Revisión</button>
+                <button id="documentInfoBtn" type="button" hidden title="Control de cambios del PETS" aria-label="Ver control de cambios del PETS">Control de cambios</button>
             </div>
 
             <!-- Toolbar flotante -->
@@ -1281,15 +1283,21 @@
                     <div class="pdf-download-overlay">
                         <div class="pdf-download-card">
                             
-                            <!-- Header -->
-                            <div class="pdf-download-header">
-                                <span class="pdf-download-icon">📄</span>
-                                <span class="pdf-download-title" id="downloadPetName">Cargando PDF...</span>
+                            <div class="pdf-orbit-meta">
+                                <span id="downloadLibrary">PDF</span>
+                                <span class="pdf-download-area" id="downloadArea"></span>
                             </div>
-                            
-                            <!-- Área -->
-                            <span class="pdf-download-area" id="downloadArea">C1</span>
-                            
+                            <div class="pdf-orbit-scene" aria-hidden="true">
+                                <div class="pdf-orbit-guide"></div><div class="pdf-orbit-glow"></div>
+                                <div class="pdf-orbit-main"><b></b><b></b><b></b><span>PDF</span></div>
+                                <div class="pdf-orbiting pdf-orbit-one"><div class="pdf-orbit-page"><b></b><b></b><b></b></div></div>
+                                <div class="pdf-orbiting pdf-orbit-two"><div class="pdf-orbit-page"><b></b><b></b><b></b></div></div>
+                                <div class="pdf-orbiting pdf-orbit-three"><div class="pdf-orbit-page"><b></b><b></b><b></b></div></div>
+                            </div>
+                            <h2 class="pdf-download-title" id="downloadPetName">Cargando PDF…</h2>
+                            <div class="pdf-download-pet-code" id="downloadPetCode">PDF</div>
+                            <p class="pdf-download-pet-title" id="downloadPetTitle" role="status" aria-live="polite">Conectando con el documento…</p>
+
                             <!-- Barra de progreso -->
                             <div class="pdf-download-progress">
                                 <div class="pdf-download-bar">
@@ -1304,11 +1312,6 @@
                                 <span class="pdf-download-speed" id="downloadSpeed">-- KB/s</span>
                             </div>
                             
-                            <!-- Detalles del PET -->
-                            <div class="pdf-download-pet">
-                                <div class="pdf-download-pet-code" id="downloadPetCode">PETS 001 · VER. 02</div>
-                                <div class="pdf-download-pet-title" id="downloadPetTitle">Título del procedimiento</div>
-                            </div>
                             
                         </div>
                     </div>
@@ -1449,7 +1452,7 @@
                             </span>
 
                             <h3>
-                                Buscar dentro del documento
+                                Buscar en este PDF
                             </h3>
 
                         </div>
@@ -1516,7 +1519,7 @@
                                     <button
                                         id="pdfSearchPrev"
                                         type="button"
-                                        title="Anterior">
+                                        title="Coincidencia anterior (Mayús+Enter)" aria-label="Coincidencia anterior" disabled>
 
                                         ▲
 
@@ -1525,7 +1528,7 @@
                                     <button
                                         id="pdfSearchNext"
                                         type="button"
-                                        title="Siguiente">
+                                        title="Coincidencia siguiente (Enter)" aria-label="Coincidencia siguiente" disabled>
 
                                         ▼
 
@@ -1535,6 +1538,8 @@
 
                             </div>
 
+
+                            <label class="pdf-search-options"><input type="checkbox" id="pdfSearchWholeWord"> Palabra completa</label>
 
                             <div
                                 id="pdfSearchInfo"
@@ -1546,7 +1551,7 @@
 
 
                             <div
-                                id="pdfSearchCounter"
+                                id="pdfSearchCounter" hidden
                                 class="pdf-search-counter">
 
                                 0 resultados
@@ -1563,7 +1568,7 @@
                                     id="pdfSearchEmpty"
                                     class="pdf-search-empty">
 
-                                    No hay resultados.
+                                    Escribe una palabra o frase para buscar en este PDF.
 
                                 </div>
 
@@ -1620,7 +1625,7 @@
         <div id="documentInfoContent"></div>
     </dialog>
     <script src="vendor/supabase/supabase.js"></script>
-    <script type="module" src="visor.js"></script>
+    <script src="startup.js?v=47" defer></script>
 
     </body>
 </html>

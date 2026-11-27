@@ -58,3 +58,24 @@ export function matchesPet(pet, query) {
     const text = normalize([pet.nombre, `PET ${String(number).padStart(3, "0")}`, `PETS ${String(number).padStart(3, "0")}`, ...Object.keys(pet.archivos)].join(" "));
     return search.split(/\s+/).every(term => text.includes(term));
 }
+
+export function isScaffoldingPet(pet) {
+    return Object.entries(pet.archivos || {}).some(([key, path]) =>
+        key.trim().toUpperCase() === "ANDAMIOS" ||
+        /^00-PETS ANDAMIOS\//i.test(String(path).trim())
+    );
+}
+
+export function petVisibleInArea(pet, area) {
+    const files = pet.archivos || {};
+    if (area !== "TODOS") return Object.prototype.hasOwnProperty.call(files, area);
+    // Andamios vuelve a Todos, también en catálogos con la antigua exclusión.
+    return isScaffoldingPet(pet) || pet.mostrarEnTodos !== false;
+}
+
+export function groupPetsForAll(pets) {
+    return [
+        { id: "andamios", name: "Andamios", pets: pets.filter(isScaffoldingPet) },
+        { id: "otras-areas", name: "Todas las áreas", pets: pets.filter(pet => !isScaffoldingPet(pet)) }
+    ].filter(group => group.pets.length);
+}

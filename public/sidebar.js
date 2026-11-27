@@ -1,14 +1,31 @@
 import { loadRequestSettings } from "./request-delivery.js";
-import { extractVersion, documentMetadata, matchesPet } from "./document-state.js";
+import { extractVersion, documentMetadata, matchesPet, petVisibleInArea, groupPetsForAll } from "./document-state.js?v=40";
 
-import { SolicitudesManager } from "./solicitudes.js";
+import { SolicitudesManager } from "./solicitudes.js?v=39";
 
 // ==========================================
 // SIDEBAR V2
 // CONFIGURACIÓN DE ÁREAS
 // ==========================================
 
+// Imágenes aprobadas: posiciones dentro de la lámina compartida.
+// Se reutiliza un único archivo para las diez áreas.
+const AREA_ART = {
+    "TODOS": [0, 0], "ANDAMIOS": [1, 0], "C1": [2, 0],
+    "C2": [3, 0], "HIDRO": [4, 0], "RELAVES Y AGUAS": [0, 1],
+    "MINA": [1, 1], "CONCENTRADORA": [2, 1], "PROCESOS": [3, 1],
+    "PLANTAS-PLAN OPIMIZADO": [4, 1]
+};
+
 const AREA_CONFIG = [
+    {
+        id: "ANDAMIOS",
+        nombre: "Andamios",
+        color: "#0F766E",
+        icon: "mantenimiento-mina.png",
+        alwaysVisible: true
+    },
+
 
     {
         id: "TODOS",
@@ -136,6 +153,18 @@ const FDS_CATEGORY_ICONS = {
    COLORES DE LAS CATEGORÍAS FDS
 ===================================================== */
 
+// Orden fijo de las ilustraciones aprobadas en cada lámina (cuatro columnas).
+const CATEGORY_ART = {
+    fds: {
+        names: ["adhesivos y selladores", "cementos y materiales minerales", "combustibles y gases", "lubricantes y grasas", "otros productos", "pendiente de clasificacion", "pinturas y recubrimientos", "productos para procesos industriales", "reactivos y soluciones de calibracion", "soldadura y materiales de union", "solventes y limpiadores"],
+        rows: [[11, 34], [56, 33], [99, 28]]
+    },
+    manuales: {
+        names: ["accesorios y componentes automotrices", "amoladoras", "aspiradoras y equipos de limpieza", "atornilladores y herramientas de impacto", "baterias y cargadores", "generadores y grupos electrogenos", "herramientas hidraulicas y especiales", "instrumentos de medicion y nivelacion", "luminarias y equipos de iluminacion", "pistolas de calor", "plataformas y maquinaria de elevacion", "soldadura y equipos de union", "sopladores", "taladros y rotomartillos"],
+        rows: [[10, 27], [46, 24], [78, 26], [112, 21]]
+    }
+};
+
 const FDS_CATEGORY_COLORS = {
 
     "adhesivos y selladores": {
@@ -210,7 +239,7 @@ const MANUALES_CATEGORY_ICONS = {
     "aspiradoras y equipos de limpieza":
         "aspiradoras-limpieza.png",
 
-    "atornilladores y herramientas de perforacion":
+    "atornilladores y herramientas de impacto":
         "atornilladores-perforacion.png",
 
     "baterias y cargadores":
@@ -219,7 +248,7 @@ const MANUALES_CATEGORY_ICONS = {
     "generadores y grupos electrogenos":
         "generadores-electrogenos.png",
 
-    "herramientas hidraulicas y neumaticas":
+    "herramientas hidraulicas y especiales":
         "hidraulicas-neumaticas.png",
 
     "instrumentos de medicion y nivelacion":
@@ -267,7 +296,7 @@ const MANUALES_CATEGORY_COLORS = {
         fondo: "#E4F5F2"
     },
 
-    "atornilladores y herramientas de perforacion": {
+    "atornilladores y herramientas de impacto": {
         color: "#7C3AED",
         fondo: "#F1EAFE"
     },
@@ -282,7 +311,7 @@ const MANUALES_CATEGORY_COLORS = {
         fondo: "#FDE8E8"
     },
 
-    "herramientas hidraulicas y neumaticas": {
+    "herramientas hidraulicas y especiales": {
         color: "#0369A1",
         fondo: "#E5F3FA"
     },
@@ -346,7 +375,7 @@ export class Sidebar {
         const configured = new Map(AREA_CONFIG.map(area => [area.id, area]));
         const ids = [...new Set(config.pets.flatMap(pet => Object.keys(pet.archivos)))];
         this.areas = [configured.get("TODOS"),
-            ...AREA_CONFIG.filter(area => area.id !== "TODOS" && ids.includes(area.id)),
+            ...AREA_CONFIG.filter(area => area.id !== "TODOS" && (ids.includes(area.id) || area.alwaysVisible)),
             ...ids.filter(id => !configured.has(id)).map(id => ({ id, nombre: id, color: "#0f766e", icon: "todos.png" }))
         ];
 
@@ -3393,7 +3422,8 @@ export class Sidebar {
 
         if(this.changeAreaBtn){
 
-            this.changeAreaBtn.hidden=true;
+            // Mantener estable la barra de acciones, incluso si ya estamos en áreas.
+            this.changeAreaBtn.hidden=false;
 
         }
 
@@ -3501,15 +3531,7 @@ export class Sidebar {
             // CONTADOR DE PETS
             // ==========================
 
-            let total = this.config.pets.length;
-
-            if (area.id !== "TODOS") {
-
-                total = this.config.pets.filter(pet =>
-                    Object.keys(pet.archivos).includes(area.id)
-                ).length;
-
-            }
+            const total = this.config.pets.filter(pet => petVisibleInArea(pet, area.id)).length;
 
             // ==========================
             // TARJETA
@@ -3536,12 +3558,10 @@ export class Sidebar {
 
                     <div class="area-card-icon">
 
-                        <img
-                            src="icons/${area.icon}"
-                            alt="${area.nombre}"
-                            loading="lazy"
-                            draggable="false"
-                        >
+                        ${AREA_ART[area.id]
+                            ? `<span class="area-art area-art-row-${AREA_ART[area.id][1]}" style="--art-column: ${AREA_ART[area.id][0]}" aria-hidden="true"></span>`
+                            : `<img src="icons/${area.icon}" alt="" loading="lazy" draggable="false">`}
+
 
                     </div>
 
@@ -3579,7 +3599,7 @@ export class Sidebar {
 
         this.petsList.appendChild(frag);
 
-        this.filteredPets=[...this.config.pets];
+        this.filteredPets = this.config.pets.filter(pet => petVisibleInArea(pet, "TODOS"));
 
         this.updateCounter();
 
@@ -3678,15 +3698,7 @@ export class Sidebar {
                 match = matchesPet(pet, raw);
             }
 
-            const areaMatch =
-
-                this.currentArea==="TODOS"
-
-                ||
-
-                Object.keys(pet.archivos)
-
-                    .includes(this.currentArea);
+            const areaMatch = petVisibleInArea(pet, this.currentArea);
 
             const show =
 
@@ -3695,6 +3707,12 @@ export class Sidebar {
             if (show) visible++;
         });
 
+        if (this.currentArea === "TODOS") for (const group of this.petGroups || []) {
+            const count = group.cards.filter(({card}) => card.style.display !== "none").length;
+            group.section.hidden = count === 0;
+            group.count.textContent = `${count} PETS`;
+            if (group.disclosure) group.disclosure.open = !!query || this.andamiosExpanded === true;
+        }
         this.renderEmptyState(visible === 0);
         this.updateCounter(visible);
     }
@@ -3759,7 +3777,7 @@ export class Sidebar {
 
                 if (this.changeAreaBtn) {
 
-                    this.changeAreaBtn.hidden = true;
+                    this.changeAreaBtn.hidden = false;
 
                 }
 
@@ -3892,7 +3910,7 @@ export class Sidebar {
         if (visible === total) {
 
             this.petsCounter.textContent =
-                `${total} procedimientos`;
+                `${total} ${total === 1 ? "procedimiento" : "procedimientos"}`;
 
         } else {
 
@@ -3935,18 +3953,7 @@ export class Sidebar {
         // FILTRAR PETS
         // ==========================================
 
-        this.filteredPets =
-
-            area === "TODOS"
-
-                ? [...this.config.pets]
-
-                : this.config.pets.filter(pet =>
-
-                    Object.keys(pet.archivos)
-                        .includes(area)
-
-                );
+        this.filteredPets = this.config.pets.filter(pet => petVisibleInArea(pet, area));
 
         // ==========================================
         // CREAR FRAGMENTO
@@ -3958,18 +3965,67 @@ export class Sidebar {
         // RENDERIZAR TARJETAS
         // ==========================================
 
-        this.filteredPets.forEach(pet => {
-
-            const card = this.createPetCard(pet);
-
-            fragment.appendChild(card);
-
-        });
+        this.petGroups = [];
+        if (area === "TODOS") {
+            for (const group of groupPetsForAll(this.filteredPets)) {
+                const section = document.createElement("section");
+                section.className = "pet-group";
+                section.dataset.petGroup = group.id;
+                section.setAttribute("role", "listitem");
+                const heading = document.createElement("h3");
+                heading.id = `pet-group-${group.id}`;
+                heading.className = "pet-group-heading";
+                const label = document.createElement("span");
+                label.textContent = group.name;
+                const count = document.createElement("span");
+                count.className = "pet-group-count";
+                count.textContent = `${group.pets.length} PETS`;
+                heading.append(label, count);
+                section.setAttribute("aria-labelledby", heading.id);
+                const list = document.createElement("div");
+                list.className = "pet-group-list";
+                list.setAttribute("role", "list");
+                const first = this.cards.length;
+                for (const pet of group.pets) list.appendChild(this.createPetCard(pet));
+                let disclosure = null;
+                if (group.id === "andamios") {
+                    disclosure = document.createElement("details");
+                    disclosure.className = "pet-group-disclosure";
+                    disclosure.open = this.andamiosExpanded === true;
+                    const summary = document.createElement("summary");
+                    summary.className = "pet-group-summary";
+                    const arrow = document.createElement("span");
+                    arrow.className = "pet-group-arrow";
+                    arrow.textContent = "⌄";
+                    arrow.setAttribute("aria-hidden", "true");
+                    heading.appendChild(arrow);
+                    summary.appendChild(heading);
+                    disclosure.append(summary, list);
+                    disclosure.addEventListener("toggle", () => {
+                        if (!this.searchInput?.value.trim()) this.andamiosExpanded = disclosure.open;
+                    });
+                    section.appendChild(disclosure);
+                } else section.append(heading, list);
+                fragment.appendChild(section);
+                this.petGroups.push({section, count, disclosure, cards:this.cards.slice(first)});
+            }
+        } else {
+            this.filteredPets.forEach(pet => fragment.appendChild(this.createPetCard(pet)));
+        }
 
         // ==========================================
         // INSERTAR EN EL DOM
         // ==========================================
 
+        if (!this.filteredPets.length) {
+            const empty = document.createElement("p");
+            empty.className = "pets-area-empty";
+            empty.setAttribute("role", "status");
+            empty.textContent = this.currentArea === "ANDAMIOS"
+                ? "Aún no hay PETS cargados en Andamios."
+                : "Aún no hay PETS cargados en esta área.";
+            fragment.append(empty);
+        }
         this.petsList.appendChild(fragment);
 
         // ==========================================
@@ -4481,6 +4537,7 @@ export class Sidebar {
         if (!this.requestPanel) return;
 
         const tipo = this.bibliotecaActual;
+        this.requestPanel.dataset.biblioteca = tipo;
 
         this.solicitudes.setBiblioteca(tipo);
 
@@ -5853,7 +5910,7 @@ export class Sidebar {
 
         if (this.changeAreaBtn) {
 
-            this.changeAreaBtn.hidden = true;
+            this.changeAreaBtn.hidden = false;
 
             const texto =
                 this.changeAreaBtn.querySelector("span");
@@ -6219,27 +6276,24 @@ export class Sidebar {
             CREAR IMAGEN
             ===================================================== */
 
-            if (archivo) {
-
-                const imagen =
-                    document.createElement("img");
-
-                imagen.src =
-                    `icons/${archivo}`;
-
-                imagen.alt =
-                    categoria;
-
-                imagen.draggable =
-                    false;
-
-                imagen.loading =
-                    "lazy";
-
-                icono.appendChild(
-                    imagen
-                );
-
+            const art = CATEGORY_ART[this.bibliotecaActual];
+            const artIndex = art?.names.indexOf(categoriaNormalizada) ?? -1;
+            if (artIndex >= 0) {
+                const [top, height] = art.rows[Math.floor(artIndex / 4)];
+                const illustration = document.createElement("span");
+                illustration.className = `category-art category-art-${this.bibliotecaActual}`;
+                illustration.setAttribute("aria-hidden", "true");
+                illustration.style.setProperty("--art-x", `${(artIndex % 4) * -46}px`);
+                illustration.style.setProperty("--art-y", `${-top}px`);
+                illustration.style.height = `${height}px`;
+                icono.appendChild(illustration);
+            } else if (archivo) {
+                const imagen = document.createElement("img");
+                imagen.src = `icons/${archivo}`;
+                imagen.alt = "";
+                imagen.draggable = false;
+                imagen.loading = "lazy";
+                icono.appendChild(imagen);
             }
 
             header.appendChild(icono);
@@ -6616,7 +6670,7 @@ export class Sidebar {
 
         if (this.changeAreaBtn) {
 
-            this.changeAreaBtn.hidden = true;
+            this.changeAreaBtn.hidden = false;
 
         }
 
