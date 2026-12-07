@@ -1,3 +1,4 @@
+import { reconnect, resumeRecord } from "./reconnection.js?v=49";
 import { searchPreviewHtml } from "./pdf-search.js";
 import { PDFDownloadLoader } from "./pdf-download-loader.js?v=42";
 import { extractChangeControl } from "./change-control.js?v=47";
@@ -390,13 +391,13 @@ async function initializeAppWithLoader() {
 
         await welcomeReady;
         hideInitialSplash();
+        restoreSuspendedDocument();
         
         console.log('✅ App iniciada (carga bajo demanda)');
         
     } catch (error) {
         console.error('❌ Error al iniciar:', error);
-        hideInitialSplash();
-        showFatalError('No se pudo iniciar la aplicación', null);
+        window.dispatchEvent(new CustomEvent("app-startup-failed"));
     }
 }
 
@@ -473,6 +474,7 @@ async function initializeApp() {
                 updatePageUI(page, total);
                 syncSearchWithCurrentPage(page);
                 highlightContentPage(page);
+                if (!loading) rememberDocument();
             }
         });
 
@@ -2664,6 +2666,7 @@ function initializeMobileSidebar() {
 ===================================================== */
 
 function handleBibliotecaChange(tipo) {
+    try { sessionStorage.removeItem(resumeKey); } catch {}
     pdfOperation.cancel();
     currentDocument = null;
     setDocumentControls(false);
@@ -2878,7 +2881,7 @@ function handleBibliotecaChange(tipo) {
 // 📄 OPEN PDF (VERSIÓN MEJORADA)
 // ================================
 
-async function openPDF(path, petName, areaName, petData = {}) {
+async function openPDF(path, petName, areaName, petData = {}, recovery = {}) {
     const bucket = petData.bucket || "pets";
     const operation = pdfOperation.begin();
     loading = true;
@@ -2911,24 +2914,28 @@ async function openPDF(path, petName, areaName, petData = {}) {
     });
     document.getElementById("viewerContainer").setAttribute("aria-busy", "true");
     try {
-        const url = await buildPDFUrl(path, bucket);
-        if (!operation.current()) return;
-        // PDF.js descarga y solicita rangos directamente; no duplicamos el archivo en una caché RAM.
-        await viewer.load(url, bucket, {
-            signal: operation.signal,
-            onProgress: ({ loaded, total }) => {
-                if (operation.current()) downloadLoader.update(loaded, total);
-            },
-            onFirstPage: () => {
-                if (!operation.current()) return;
-                zoom.resetForDocument(viewer.scale);
-                downloadLoader.hide();
-                setDocumentControls(true);
-                document.getElementById("searchPdfBtn").disabled = true;
-                document.getElementById("explorerBtn").disabled = true;
-                document.getElementById("indexStatus").textContent = "Preparando búsqueda e índice…";
-            }
-        });
+        await reconnect(async attempt => {
+            const url = attempt === 0 && recovery.url ? recovery.url : await buildPDFUrl(path, bucket);
+            if (!operation.current()) return;
+            // PDF.js descarga y solicita rangos directamente; no duplicamos el archivo en una caché RAM.
+            await viewer.load(url, bucket, {
+                signal: operation.signal,
+                onProgress: ({ loaded, total }) => {
+                    if (operation.current()) downloadLoader.update(loaded, total);
+                },
+                onFirstPage: () => {
+                    if (!operation.current()) return;
+                    zoom.resetForDocument(viewer.scale);
+                    downloadLoader.hide();
+                    setDocumentControls(true);
+                    document.getElementById("searchPdfBtn").disabled = true;
+                    document.getElementById("explorerBtn").disabled = true;
+                    document.getElementById("indexStatus").textContent = "Preparando búsqueda e índice…";
+                }
+            });
+        }, { signal: operation.signal, onRetry: () => {
+            if (operation.current()) document.getElementById("indexStatus").textContent = "Reconectando con el documento…";
+        }});
         if (!operation.current()) return;
         if (document.getElementById("documentInfoDialog").open) {
             document.getElementById("documentInfoBtn").click();
@@ -2939,6 +2946,8 @@ async function openPDF(path, petName, areaName, petData = {}) {
         document.getElementById("explorerBtn").disabled = !getContentEntries().length;
         document.getElementById("indexStatus").textContent = viewer.hasExtractedText
             ? "Búsqueda lista" : "PDF sin texto extraíble; la búsqueda requiere OCR";
+        if (recovery.page > 1) await viewer.scrollToHeading({ page: Math.min(recovery.page, viewer.pdfDoc.numPages) });
+        rememberDocument();
         downloadLoader.hide();
     } catch (error) {
         if (!operation.current() || operation.signal.aborted) return;
@@ -2946,7 +2955,7 @@ async function openPDF(path, petName, areaName, petData = {}) {
         downloadLoader.hide();
         viewer.destroy();
         setDocumentControls(false);
-        showFatalError("No se pudo abrir el documento", path, { bucket, petName, areaName, petData });
+        showFatalError("No se pudo abrir el documento", path, { bucket, petName, areaName, petData, recovery });
     } finally {
         if (operation.current()) {
             loading = false;
@@ -3225,9 +3234,11 @@ function createSupabaseClient(url, key) {
 }
 
 async function loadConfig() {
-    const r = await fetch("./config.json");
-    if (!r.ok) throw new Error("No se pudo cargar config");
-    const data = await r.json();
+    const data = await reconnect(async () => {
+        const r = await fetch("./config.json", {cache:"no-cache"});
+        if (!r.ok) throw Object.assign(new Error("No se pudo cargar config"), {status:r.status});
+        return r.json();
+    });
     
     return data;
 }
@@ -3364,43 +3375,75 @@ function initializeResize() {
 // 👁️ VISIBILITY (renovar URL si expiró)
 // ================================
 
-function initializeVisibility() {
-    document.addEventListener("visibilitychange", () => {
-        if (document.hidden) return;
-        if (currentPath && viewer?.pdfDoc) {
-            const age = Date.now() - (viewer.loadedAt || 0);
-            if (age > 50 * 60 * 1000) {
-                console.log("🔄 Renovando URL firmada...");
-                if(currentPath){
+const resumeKey = "visor-document-resume-v1";
+let reconnecting = false;
+let resumeFailed = false;
+let lastResumeAttempt = 0;
 
-                    buildPDFUrl(
-                        currentPath,
-                        currentBucket
-                    ).catch(error => {
-
-                        console.warn(
-                            "No se pudo comprobar la URL del documento:",
-                            error
-                        );
-
-                    });
-
-                }
-            }
-        }
-    });
+function rememberDocument() {
+    if (!currentDocument || !currentPath || !viewer?.pdfDoc) return;
+    try { sessionStorage.setItem(resumeKey, JSON.stringify({
+        path: currentPath, bucket: currentBucket, nombre: currentDocument.nombre,
+        area: currentDocument.area, page: viewer.currentPage || 1, data: currentDocument
+    })); } catch { /* El almacenamiento puede estar bloqueado. */ }
 }
 
-// ================================
-// 🌐 ONLINE STATUS
-// ================================
+async function restoreSuspendedDocument() {
+    let saved;
+    try { saved = resumeRecord(JSON.parse(sessionStorage.getItem(resumeKey))); } catch { return; }
+    if (!saved || currentDocument) return;
+    try {
+        if (saved.bucket !== documentosManager.bibliotecaActual) await sidebar.setBiblioteca(saved.bucket);
+        // La selección de otra biblioteca o documento invalida este intento.
+        if (currentDocument || documentosManager.bibliotecaActual !== saved.bucket) return;
+        for (const button of document.querySelectorAll(".biblioteca-btn")) {
+            const selected = button.dataset.biblioteca === saved.bucket;
+            button.classList.toggle("active", selected);
+            button.setAttribute("aria-pressed", String(selected));
+        }
+        await openPDF(saved.path, saved.nombre, saved.area, {...saved.data, bucket:saved.bucket}, {page:saved.page});
+    } catch { /* La interfaz conserva los controles de recuperación del documento. */ }
+}
+
+async function recoverVisibleDocument() {
+    if (document.hidden || navigator.onLine === false || loading || reconnecting || !currentDocument || !currentPath) return;
+    const expired = Date.now() - (viewer?.loadedAt || 0) > 50 * 60 * 1000;
+    if (viewer?.pdfDoc && !expired && !resumeFailed) return;
+    if (Date.now() - lastResumeAttempt < 10000) return;
+    lastResumeAttempt = Date.now();
+    reconnecting = true;
+    const saved = {path:currentPath,bucket:currentBucket,document:currentDocument,page:viewer?.currentPage || 1};
+    document.getElementById("indexStatus").textContent = "Reconectando…";
+    try {
+        // Comprobar acceso antes de retirar el PDF que todavía puede leerse.
+        const url = await reconnect(() => buildPDFUrl(saved.path, saved.bucket));
+        if (currentDocument !== saved.document || document.hidden) return;
+        await openPDF(saved.path, saved.document.nombre, saved.document.area, saved.document, {page:saved.page,url});
+        resumeFailed = !viewer?.pdfDoc;
+    } catch {
+        resumeFailed = true;
+        if (currentDocument === saved.document) document.getElementById("indexStatus").textContent = "No se pudo reconectar. Conservamos el documento; volveremos a intentar al recuperar la conexión.";
+    } finally { reconnecting = false; }
+}
+
+function initializeVisibility() {
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) rememberDocument();
+        else recoverVisibleDocument();
+    });
+    window.addEventListener("pagehide", rememberDocument);
+    window.addEventListener("pageshow", () => recoverVisibleDocument());
+}
 
 function initializeOnlineStatus() {
     window.addEventListener("offline", () => {
+        rememberDocument();
         document.getElementById("indexStatus").textContent = "Sin conexión. El documento abierto puede seguir disponible.";
     });
     window.addEventListener("online", () => {
-        document.getElementById("indexStatus").textContent = viewer?.searchReady ? "Búsqueda lista" : "Conexión restablecida";
+        document.getElementById("indexStatus").textContent = "Conexión restablecida";
+        lastResumeAttempt = 0;
+        recoverVisibleDocument();
     });
 }
 
@@ -3452,7 +3495,7 @@ function showFatalError(
 
                     bucket:
                         retryInfo.bucket || "pets"
-                }
+                }, retryInfo.recovery || {}
 
             );
 
