@@ -24,34 +24,64 @@
     margin-bottom: 6px;
 }
 .welcome-pairs > span {
+    --start-x: -62px;
+    --arc-y: -8px;
+    --tilt: -8deg;
+    --delay: 0s;
+    --tile: #7cd3c6;
+    position: relative;
     width: 22px;
     height: 22px;
     border-radius: 5px;
-    background: #7cd3c6;
+    background: #f0f7f6;
 }
-.welcome-pairs > span:first-child { background: #00a88f; }
-.welcome-pairs > span:last-child { background: #bde9e2; }
-
-.welcome-pairs {
-    position: relative;
-    overflow: hidden;
-}
-.welcome-pairs::before {
+.welcome-pairs > span:nth-child(even) { --start-x: 62px; --tilt: 8deg; }
+.welcome-pairs > span:nth-child(n+3) { --arc-y: 8px; --delay: .79s; }
+.welcome-pairs > span:first-child { --tile: #00a88f; }
+.welcome-pairs > span:last-child { --tile: #bde9e2; }
+.welcome-pairs > span::before,
+.welcome-pairs > span::after {
     content: "";
     position: absolute;
     inset: 0;
-    z-index: 1;
-    background: url("welcome-pairs-frames.webp") left top no-repeat;
+    border-radius: 5px;
+    animation: sheet-path 2s linear var(--delay) both;
+    will-change: transform, opacity;
 }
-/* La bienvenida usa una sola secuencia, también cuando Edge reduce
-   la duración de las demás animaciones de la interfaz. */
-.welcome-pairs::before {
-    animation: pair-frames 2.8s steps(32, end) both;
+.welcome-pairs > span::before {
+    background: var(--tile);
+    animation-name: sheet-path, tile-appear;
 }
-@keyframes pair-frames {
-    80%, 100% { background-position-x: -6144px; }
+.welcome-pairs > span::after {
+    border: 1px solid #6db5aa;
+    border-radius: 3px;
+    background:
+        linear-gradient(#349184, #349184) 22% 35% / 60% 1px,
+        linear-gradient(#349184, #349184) 19% 50% / 48% 1px,
+        linear-gradient(#349184, #349184) 22% 65% / 58% 1px,
+        linear-gradient(#6db5aa, #6db5aa) 77% 0 / 1px 20%,
+        linear-gradient(#6db5aa, #6db5aa) right 18% / 24% 1px,
+        #f1faf8;
+    background-repeat: no-repeat;
+    animation-name: sheet-path, sheet-ink;
+}
+/* La segunda pareja termina el recorrido y conserva el logo otros 560 ms. */
+@keyframes sheet-path {
+    0% { transform: translateX(var(--start-x)) rotate(var(--tilt)) scale(1.18, 1.55); animation-timing-function: ease-in; }
+    36% { transform: translate(calc(var(--start-x) / 2), var(--arc-y)) rotate(calc(var(--tilt) / 2)) scale(1.12, 1.37); animation-timing-function: ease-out; }
+    72%, 100% { transform: none; }
+}
+@keyframes sheet-ink {
+    0% { opacity: 0; }
+    8%, 28% { opacity: 1; }
+    72%, 100% { opacity: 0; }
+}
+@keyframes tile-appear {
+    0%, 28% { opacity: 0; }
+    72%, 100% { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .welcome-pairs::before { animation-duration: 2.8s !important; }
+    .welcome-pairs > span::before,
+    .welcome-pairs > span::after { animation-duration: 2s !important; }
     #initialSplash { transition: none; }
 }
