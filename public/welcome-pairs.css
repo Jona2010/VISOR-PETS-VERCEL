@@ -32,32 +32,33 @@
 .welcome-pairs > span:first-child { background: #00a88f; }
 .welcome-pairs > span:last-child { background: #bde9e2; }
 
-/* Reproduce los mismos fotogramas que la referencia elegida. */
+.welcome-pairs {
+    position: relative;
+    overflow: hidden;
+}
+.welcome-pairs::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: url("welcome-pairs-frames.webp") left top no-repeat;
+}
 @media (prefers-reduced-motion: no-preference) {
-    .welcome-pairs {
-        position: relative;
-        overflow: hidden;
-    }
-    .welcome-pairs::before {
-        content: "";
-        position: absolute;
-        inset: 0;
-        background: url("welcome-pairs-frames.webp") left top no-repeat;
-        animation: pair-frames 2.8s steps(32, end) both;
-    }
+    .welcome-pairs::before { animation: pair-frames 2.8s steps(32, end) both; }
 }
 @keyframes pair-frames {
     80%, 100% { background-position-x: -6144px; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .welcome-pairs > span {
-        animation: pair-reveal 1.6s ease-in-out both;
-        animation-duration: 1.6s !important;
+    /* Mostrar las hojas del GIF sin desplazarlas por la pantalla. */
+    .welcome-pairs::before {
+        background-position-x: -576px;
+        animation: pair-dissolve 2.25s ease-in-out both;
+        animation-duration: 2.25s !important;
     }
-    .welcome-pairs > span:nth-child(n+3) { animation-delay: .65s; }
     #initialSplash { transition: none; }
 }
-@keyframes pair-reveal {
-    from { opacity: .12; }
-    65%, 100% { opacity: 1; }
+@keyframes pair-dissolve {
+    0%, 48% { opacity: 1; }
+    82%, 100% { opacity: 0; }
 }
