@@ -43,22 +43,15 @@
     z-index: 1;
     background: url("welcome-pairs-frames.webp") left top no-repeat;
 }
-@media (prefers-reduced-motion: no-preference) {
-    .welcome-pairs::before { animation: pair-frames 2.8s steps(32, end) both; }
+/* La bienvenida usa una sola secuencia, también cuando Edge reduce
+   la duración de las demás animaciones de la interfaz. */
+.welcome-pairs::before {
+    animation: pair-frames 2.8s steps(32, end) both;
 }
 @keyframes pair-frames {
     80%, 100% { background-position-x: -6144px; }
 }
 @media (prefers-reduced-motion: reduce) {
-    /* Mostrar las hojas del GIF sin desplazarlas por la pantalla. */
-    .welcome-pairs::before {
-        background-position-x: -576px;
-        animation: pair-dissolve 2.25s ease-in-out both;
-        animation-duration: 2.25s !important;
-    }
+    .welcome-pairs::before { animation-duration: 2.8s !important; }
     #initialSplash { transition: none; }
-}
-@keyframes pair-dissolve {
-    0%, 48% { opacity: 1; }
-    82%, 100% { opacity: 0; }
 }
