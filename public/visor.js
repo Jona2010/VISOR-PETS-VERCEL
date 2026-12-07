@@ -385,7 +385,7 @@ async function initializeAppWithLoader() {
             if (animations.length) {
                 await Promise.race([
                     Promise.allSettled(animations.map(animation => animation.finished)),
-                    new Promise(resolve => setTimeout(resolve, 1600))
+                    new Promise(resolve => setTimeout(resolve, 3200))
                 ]);
             }
         }
