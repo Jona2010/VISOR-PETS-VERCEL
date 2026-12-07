@@ -71,7 +71,7 @@
     window.addEventListener("online", () => { if (!finished) recovering ? recover() : arm(); });
     window.addEventListener("app-startup-failed", recover);
     arm();
-    import("./visor.js?v=49").catch(error => {
+    import("./visor.js?v=50").catch(error => {
         console.error("No se pudo iniciar el visor:", error);
         recover();
     });

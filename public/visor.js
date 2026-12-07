@@ -29,15 +29,6 @@ from "./documentos.js";
 // LOADER DE INICIO (SPLASH)
 // ================================
 
-async function showInitialSplash() {
-    const splash = document.getElementById('initialSplash');
-    if (!splash) return;
-    splash.classList.remove('hide');
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    splash.classList.add('welcome-playing');
-    await new Promise(resolve => setTimeout(resolve, 4000));
-}
-
 function hideInitialSplash() {
     const splash = document.getElementById('initialSplash');
     if (splash) splash.classList.add('hide');
@@ -368,7 +359,6 @@ function changeAreaWithLoader(area) {
 // ================================
 
 async function initializeAppWithLoader() {
-    const welcomeReady = showInitialSplash();
     
     try {
         // Cargar la configuración actual de PETS.
@@ -389,7 +379,6 @@ async function initializeAppWithLoader() {
         // Inicializar los componentes de la aplicación.
         await initializeApp();
 
-        await welcomeReady;
         hideInitialSplash();
         restoreSuspendedDocument();
         
