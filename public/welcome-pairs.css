@@ -56,7 +56,16 @@
     90%, 100% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .welcome-pairs > span, .welcome-pairs > span::after { animation: none; }
-    .welcome-pairs > span::after { opacity: 0; }
+    .welcome-pairs > span {
+        animation-name: pair-reveal;
+        /* Preserve this opacity fade under the global reduced-motion rule. */
+        animation-duration: .65s !important;
+    }
+    .welcome-pairs > span::after { animation: none; opacity: 0; }
     #initialSplash { transition: none; }
+}
+
+@keyframes pair-reveal {
+    from { opacity: .12; }
+    to { opacity: 1; }
 }

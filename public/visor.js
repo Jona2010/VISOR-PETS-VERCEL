@@ -379,6 +379,16 @@ async function initializeAppWithLoader() {
         // Inicializar los componentes de la aplicación.
         await initializeApp();
 
+        const logo = document.querySelector("#initialSplash .welcome-pairs");
+        if (logo && !document.hidden && logo.getAnimations) {
+            const animations = logo.getAnimations({ subtree: true });
+            if (animations.length) {
+                await Promise.race([
+                    Promise.allSettled(animations.map(animation => animation.finished)),
+                    new Promise(resolve => setTimeout(resolve, 1600))
+                ]);
+            }
+        }
         hideInitialSplash();
         restoreSuspendedDocument();
         
