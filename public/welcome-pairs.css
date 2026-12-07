@@ -12,59 +12,51 @@
     color: #536b7a;
     letter-spacing: normal;
 }
+
 .welcome-pairs {
     display: grid;
     grid-template-columns: repeat(2, 22px);
     gap: 4px;
-    margin: 0 0 18px;
+    place-content: center;
+    width: 192px;
+    max-width: 100%;
+    height: 76px;
+    margin-bottom: 6px;
 }
 .welcome-pairs > span {
-    --offset: -62px;
-    --tilt: -8deg;
-    --arrival: 0s;
-    --tile: #00a88f;
     width: 22px;
     height: 22px;
-    position: relative;
     border-radius: 5px;
-    background: var(--tile);
-    animation: pair-arrival .86s ease-in-out var(--arrival) both;
+    background: #7cd3c6;
 }
-.welcome-pairs > span:nth-child(even) {
-    --offset: 62px;
-    --tilt: 8deg;
+.welcome-pairs > span:first-child { background: #00a88f; }
+.welcome-pairs > span:last-child { background: #bde9e2; }
+
+/* Reproduce los mismos fotogramas que la referencia elegida. */
+@media (prefers-reduced-motion: no-preference) {
+    .welcome-pairs {
+        position: relative;
+        overflow: hidden;
+    }
+    .welcome-pairs::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: url("welcome-pairs-frames.webp") left top no-repeat;
+        animation: pair-frames 1.28s steps(32, end) both;
+    }
 }
-.welcome-pairs > span:nth-child(n+3) { --arrival: .45s; }
-.welcome-pairs > span:nth-child(2),
-.welcome-pairs > span:nth-child(3) { --tile: #7cd3c6; }
-.welcome-pairs > span:nth-child(4) { --tile: #bde9e2; }
-.welcome-pairs > span::after {
-    content: "";
-    position: absolute;
-    inset: 6px 4px;
-    background: repeating-linear-gradient(#409b8e 0 1px, transparent 1px 4px);
-    animation: pair-ink .86s ease-in-out var(--arrival) both;
-}
-@keyframes pair-arrival {
-    0% { opacity: 0; transform: translateX(var(--offset)) rotate(var(--tilt)) scale(1.18, 1.55); background: #effaf7; box-shadow: inset 0 0 0 1px #73b9ae; }
-    18% { opacity: 1; }
-    40% { background: #effaf7; }
-    100% { opacity: 1; transform: none; background: var(--tile); box-shadow: inset 0 0 0 0 transparent; }
-}
-@keyframes pair-ink {
-    0%, 40% { opacity: 1; }
-    90%, 100% { opacity: 0; }
+@keyframes pair-frames {
+    to { background-position-x: -6144px; }
 }
 @media (prefers-reduced-motion: reduce) {
     .welcome-pairs > span {
-        animation-name: pair-reveal;
-        /* Preserve this opacity fade under the global reduced-motion rule. */
+        animation: pair-reveal .65s ease-in-out both;
         animation-duration: .65s !important;
     }
-    .welcome-pairs > span::after { animation: none; opacity: 0; }
+    .welcome-pairs > span:nth-child(n+3) { animation-delay: .45s; }
     #initialSplash { transition: none; }
 }
-
 @keyframes pair-reveal {
     from { opacity: .12; }
     to { opacity: 1; }
